@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,8 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.rjnsdev.linklift.app.isLargeFont
 import com.rjnsdev.linklift.app.linkLiftListContentPadding
@@ -275,60 +274,32 @@ private fun SupportLinksGrid(
                 .toInt()
                 .coerceAtLeast(1)
         }
-        val cellWidth = remember(maxWidth, columns, spacing) {
-            (maxWidth - spacing * (columns - 1)) / columns
-        }
 
-        SubcomposeLayout(modifier = Modifier.fillMaxWidth()) { constraints ->
-            val spacingPx = spacing.roundToPx()
-            val cellWidthPx = cellWidth.roundToPx()
-            val naturalHeights = items.mapIndexed { index, item ->
-                subcompose("measure-$index") {
-                    SupportCard(
-                        modifier = Modifier.width(cellWidth),
-                        title = item.title,
-                        subtitle = item.subtitle,
-                        icon = item.icon,
-                        brandColor = item.brandColor,
-                    )
-                }.first().measure(Constraints.fixedWidth(cellWidthPx)).height
-            }
-            val uniformHeightPx = naturalHeights.maxOrNull() ?: 0
-            val uniformHeight = uniformHeightPx.toDp()
-
-            val rowPlaceables = items.indices.chunked(columns).map { rowIndices ->
-                rowIndices.map { index ->
-                    val item = items[index]
-                    subcompose("layout-$index") {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+        ) {
+            items.chunked(columns).forEach { rowItems ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    rowItems.forEach { item ->
                         SupportCard(
                             modifier = Modifier
-                                .width(cellWidth)
-                                .height(uniformHeight),
+                                .weight(1f)
+                                .fillMaxHeight(),
                             title = item.title,
                             subtitle = item.subtitle,
                             icon = item.icon,
                             brandColor = item.brandColor,
                         )
-                    }.first().measure(Constraints.fixed(cellWidthPx, uniformHeightPx))
-                }
-            }
-
-            val rowCount = rowPlaceables.size
-            val totalHeight = if (rowCount == 0) {
-                0
-            } else {
-                uniformHeightPx * rowCount + spacingPx * (rowCount - 1)
-            }
-
-            layout(constraints.maxWidth, totalHeight) {
-                var y = 0
-                rowPlaceables.forEach { row ->
-                    var x = 0
-                    row.forEach { placeable ->
-                        placeable.place(x, y)
-                        x += cellWidthPx + spacingPx
                     }
-                    y += uniformHeightPx + spacingPx
+                    repeat(columns - rowItems.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }
