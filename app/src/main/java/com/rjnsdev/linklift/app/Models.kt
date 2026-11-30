@@ -291,14 +291,17 @@ sealed interface DownloadId {
         override fun toString(): String = id.toString()
     }
 
-    data class Merge(val jobId: String) : DownloadId {
+    data class Merge(
+        val jobId: String,
+        val cachedNumericId: Long? = null,
+    ) : DownloadId {
         override fun toString(): String = jobId
     }
 
     val numericId: Long
         get() = when (this) {
             is System -> id
-            is Merge -> com.rjnsdev.linklift.app.util.mergeJobToDownloadId(jobId)
+            is Merge -> cachedNumericId ?: com.rjnsdev.linklift.app.util.mergeJobToDownloadId(jobId)
         }
 
     companion object {
@@ -307,14 +310,21 @@ sealed interface DownloadId {
                 val matched = MergeJobStore.snapshot().values.firstOrNull {
                     com.rjnsdev.linklift.app.util.mergeJobToDownloadId(it.id) == value
                 }
-                if (matched != null) Merge(matched.id) else Merge(value.toString())
+                Merge(
+                    jobId = matched?.id ?: value.toString(),
+                    cachedNumericId = value,
+                )
             } else {
                 System(value)
             }
 
         fun fromString(str: String): DownloadId {
             val longVal = str.toLongOrNull()
-            return if (longVal != null && longVal > 0) System(longVal) else Merge(str)
+            return when {
+                longVal != null && longVal > 0 -> System(longVal)
+                longVal != null && com.rjnsdev.linklift.app.util.isMergeJobDownloadId(longVal) -> fromLong(longVal)
+                else -> Merge(str)
+            }
         }
     }
 }

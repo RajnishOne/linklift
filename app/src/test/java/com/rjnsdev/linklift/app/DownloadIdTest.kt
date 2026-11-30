@@ -30,5 +30,23 @@ class DownloadIdTest {
 
         val parsed = DownloadId.fromLong(downloadId.numericId)
         assertTrue(parsed is DownloadId.Merge)
+        assertEquals(downloadId.numericId, parsed.numericId)
+    }
+
+    @Test
+    fun fromStringHandlesPositiveNegativeAndNonNumericStrings() {
+        val sys = DownloadId.fromString("98765")
+        assertTrue(sys is DownloadId.System)
+        assertEquals(98765L, sys.numericId)
+
+        val mergeNumeric = mergeJobToDownloadId("merge_uuid_abc")
+        val mergeParsed = DownloadId.fromString(mergeNumeric.toString())
+        assertTrue(mergeParsed is DownloadId.Merge)
+        assertEquals(mergeNumeric, mergeParsed.numericId)
+
+        val customJob = DownloadId.fromString("custom_job_id")
+        assertTrue(customJob is DownloadId.Merge)
+        assertEquals("custom_job_id", (customJob as DownloadId.Merge).jobId)
+        assertEquals(mergeJobToDownloadId("custom_job_id"), customJob.numericId)
     }
 }
