@@ -90,6 +90,10 @@ class MergeDownloadService : Service() {
         const val EXTRA_SUBTITLE_URL = "subtitle_url"
         const val EXTRA_SUBTITLE_EXT = "subtitle_ext"
         const val EXTRA_DOWNLOAD_SUBTITLES = "download_subtitles"
+        const val EXTRA_THUMBNAIL_URL = "thumbnail_url"
+        const val EXTRA_DOWNLOAD_THUMBNAILS = "download_thumbnails"
+        const val EXTRA_VIDEO_DESCRIPTION = "video_description"
+        const val EXTRA_DOWNLOAD_DESCRIPTIONS = "download_descriptions"
 
         private const val DOWNLOAD_MAX_ATTEMPTS = 4
         private const val DOWNLOAD_RETRY_BASE_MS = 1_000L
@@ -144,6 +148,10 @@ class MergeDownloadService : Service() {
             subtitleUrl: String? = null,
             subtitleExt: String? = null,
             downloadSubtitles: Boolean = false,
+            thumbnailUrl: String? = null,
+            downloadThumbnails: Boolean = false,
+            videoDescription: String? = null,
+            downloadDescriptions: Boolean = false,
         ) {
             if (videoUrl.isBlank() && audioUrl.isBlank()) {
                 runningJobIds.remove(jobId)
@@ -191,6 +199,10 @@ class MergeDownloadService : Service() {
                 putExtra(EXTRA_SUBTITLE_URL, subtitleUrl)
                 putExtra(EXTRA_SUBTITLE_EXT, subtitleExt)
                 putExtra(EXTRA_DOWNLOAD_SUBTITLES, downloadSubtitles)
+                putExtra(EXTRA_THUMBNAIL_URL, thumbnailUrl)
+                putExtra(EXTRA_DOWNLOAD_THUMBNAILS, downloadThumbnails)
+                putExtra(EXTRA_VIDEO_DESCRIPTION, videoDescription)
+                putExtra(EXTRA_DOWNLOAD_DESCRIPTIONS, downloadDescriptions)
             }
             startForegroundServiceInvoker(nonNullContext, intent)
         }
@@ -341,6 +353,10 @@ class MergeDownloadService : Service() {
         val subtitleUrl = intent.getStringExtra(EXTRA_SUBTITLE_URL)
         val subtitleExt = intent.getStringExtra(EXTRA_SUBTITLE_EXT)
         val downloadSubtitles = intent.getBooleanExtra(EXTRA_DOWNLOAD_SUBTITLES, false)
+        val thumbnailUrl = intent.getStringExtra(EXTRA_THUMBNAIL_URL)
+        val downloadThumbnails = intent.getBooleanExtra(EXTRA_DOWNLOAD_THUMBNAILS, false)
+        val videoDescription = intent.getStringExtra(EXTRA_VIDEO_DESCRIPTION)
+        val downloadDescriptions = intent.getBooleanExtra(EXTRA_DOWNLOAD_DESCRIPTIONS, false)
 
         processStartMerge(
             jobId = jobId,
@@ -363,6 +379,10 @@ class MergeDownloadService : Service() {
             subtitleUrl = subtitleUrl,
             subtitleExt = subtitleExt,
             downloadSubtitles = downloadSubtitles,
+            thumbnailUrl = thumbnailUrl,
+            downloadThumbnails = downloadThumbnails,
+            videoDescription = videoDescription,
+            downloadDescriptions = downloadDescriptions,
         )
     }
 
@@ -387,6 +407,10 @@ class MergeDownloadService : Service() {
         subtitleUrl: String? = null,
         subtitleExt: String? = null,
         downloadSubtitles: Boolean = false,
+        thumbnailUrl: String? = null,
+        downloadThumbnails: Boolean = false,
+        videoDescription: String? = null,
+        downloadDescriptions: Boolean = false,
     ) {
         if (jobId.isNullOrBlank()) {
             val fallback = MergeJobRecord(
@@ -489,6 +513,10 @@ class MergeDownloadService : Service() {
                     subtitleUrl = subtitleUrl,
                     subtitleExt = subtitleExt,
                     downloadSubtitles = downloadSubtitles,
+                    thumbnailUrl = thumbnailUrl,
+                    downloadThumbnails = downloadThumbnails,
+                    videoDescription = videoDescription,
+                    downloadDescriptions = downloadDescriptions,
                 )
             }
         )
@@ -570,6 +598,10 @@ class MergeDownloadService : Service() {
         subtitleUrl: String? = null,
         subtitleExt: String? = null,
         downloadSubtitles: Boolean = false,
+        thumbnailUrl: String? = null,
+        downloadThumbnails: Boolean = false,
+        videoDescription: String? = null,
+        downloadDescriptions: Boolean = false,
     ) {
         val conflictPolicy = FileConflictBehavior.fromStorageKey(conflictBehavior)
         val existingUri = findExistingMediaFile(applicationContext, outputFileName, subfolder)
@@ -713,6 +745,49 @@ class MergeDownloadService : Service() {
                 }
             }
 
+            if (downloadThumbnails && !thumbnailUrl.isNullOrBlank()) {
+                runCatching {
+                    val thumbTemp = File(tempDir, "${jobId}_thumb.tmp")
+                    val thumbExt = downloadThumbnailFile(thumbnailUrl, thumbTemp)
+                    if (thumbTemp.exists() && thumbTemp.length() > 0L) {
+                        val baseName = outputFileName.substringBeforeLast('.', outputFileName)
+                        val thumbFileName = "$baseName.$thumbExt"
+                        val thumbMime = when (thumbExt) {
+                            "webp" -> "image/webp"
+                            "png" -> "image/png"
+                            else -> "image/jpeg"
+                        }
+                        publishToDownloads(
+                            source = thumbTemp,
+                            fileName = thumbFileName,
+                            mimeType = thumbMime,
+                            description = "Thumbnail for $title",
+                            subfolder = subfolder,
+                        )
+                    }
+                    runCatching { if (thumbTemp.exists()) thumbTemp.delete() }
+                }
+            }
+
+            if (downloadDescriptions && !videoDescription.isNullOrBlank()) {
+                runCatching {
+                    val descTemp = File(tempDir, "${jobId}_desc.txt")
+                    descTemp.writeText(videoDescription, Charsets.UTF_8)
+                    if (descTemp.exists() && descTemp.length() > 0L) {
+                        val baseName = outputFileName.substringBeforeLast('.', outputFileName)
+                        val descFileName = "$baseName.description.txt"
+                        publishToDownloads(
+                            source = descTemp,
+                            fileName = descFileName,
+                            mimeType = "text/plain",
+                            description = "Description for $title",
+                            subfolder = subfolder,
+                        )
+                    }
+                    runCatching { if (descTemp.exists()) descTemp.delete() }
+                }
+            }
+
             updateState(jobId) {
                 it.copy(
                     state = MergeJobState.Completed,
@@ -767,6 +842,28 @@ class MergeDownloadService : Service() {
                 body
             }
             target.writeText(srt, Charsets.UTF_8)
+        }
+    }
+
+    private fun downloadThumbnailFile(url: String, target: File): String {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", linkLiftUserAgent)
+            .build()
+        okHttpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return "jpg"
+            val body = response.body ?: return "jpg"
+            target.outputStream().use { out ->
+                body.byteStream().copyTo(out)
+            }
+            val contentType = response.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
+            return when {
+                contentType.contains("webp") -> "webp"
+                contentType.contains("png") -> "png"
+                url.contains(".webp", ignoreCase = true) -> "webp"
+                url.contains(".png", ignoreCase = true) -> "png"
+                else -> "jpg"
+            }
         }
     }
 

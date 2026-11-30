@@ -442,7 +442,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun presentBulkBatch(rawInput: String, urls: List<String>) {
-        val cappedUrls = urls.take(BATCH_MAX_ITEMS)
+        val limit = uiState.value.settings.playlistItemLimit.limit
+        val effectiveLimit = if (limit <= 0) BATCH_MAX_ITEMS else limit
+        val cappedUrls = urls.take(effectiveLimit)
         val entries = cappedUrls.map { url ->
             LinkBatchEntry(
                 sourceUrl = url,
@@ -913,6 +915,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             subtitleUrl = item.subtitleUrl ?: format.subtitleUrl,
             subtitleExt = item.subtitleExt ?: format.subtitleExt,
             downloadSubtitles = uiState.value.settings.downloadSubtitles,
+            thumbnailUrl = item.thumbnailUrl,
+            downloadThumbnails = uiState.value.settings.downloadThumbnails,
+            videoDescription = item.description,
+            downloadDescriptions = uiState.value.settings.downloadDescriptions,
         )
 
         val actionLabel = if (isMp3Requested && !format.ext.equals("mp3", ignoreCase = true)) {
@@ -1429,7 +1435,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             val python = Python.getInstance()
             val module = python.getModule("generic_media_resolver")
             val cookiePath = CookieHelper.getCookieFilePath(appContext)
-            val payload = module.callAttr("resolve_playlist", rawUrl, cookiePath, BATCH_MAX_ITEMS).toString()
+            val limit = uiState.value.settings.playlistItemLimit.limit
+            val payload = module.callAttr("resolve_playlist", rawUrl, cookiePath, limit).toString()
             buildPlaylistBatchFromPayload(rawUrl, payload)
         }.getOrNull()
     }
@@ -1676,6 +1683,30 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             appContext.linkLiftDataStore.edit { prefs ->
                 prefs[PreferenceKeys.downloadSubtitles] = enabled
+            }
+        }
+    }
+
+    fun updateDownloadThumbnails(enabled: Boolean) {
+        viewModelScope.launch {
+            appContext.linkLiftDataStore.edit { prefs ->
+                prefs[PreferenceKeys.downloadThumbnails] = enabled
+            }
+        }
+    }
+
+    fun updateDownloadDescriptions(enabled: Boolean) {
+        viewModelScope.launch {
+            appContext.linkLiftDataStore.edit { prefs ->
+                prefs[PreferenceKeys.downloadDescriptions] = enabled
+            }
+        }
+    }
+
+    fun updatePlaylistItemLimit(limit: PlaylistItemLimit) {
+        viewModelScope.launch {
+            appContext.linkLiftDataStore.edit { prefs ->
+                prefs[PreferenceKeys.playlistItemLimit] = limit.storageKey
             }
         }
     }
@@ -2120,6 +2151,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                         youtubeCookiesLastModified = CookieHelper.getCookiesLastModified(appContext),
                         fileConflictBehavior = FileConflictBehavior.fromStorageKey(prefs[PreferenceKeys.fileConflictBehavior]),
                         downloadSubtitles = prefs[PreferenceKeys.downloadSubtitles] ?: false,
+                        downloadThumbnails = prefs[PreferenceKeys.downloadThumbnails] ?: false,
+                        downloadDescriptions = prefs[PreferenceKeys.downloadDescriptions] ?: false,
+                        playlistItemLimit = PlaylistItemLimit.fromStorageKey(prefs[PreferenceKeys.playlistItemLimit]),
                     )
                 }
                 .collect { settings ->

@@ -21,12 +21,14 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Hd
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Favorite
@@ -86,6 +88,9 @@ internal fun SettingsScreen(
     onPreferredAudioFormatChanged: (AudioFormatPreference) -> Unit,
     onFileConflictBehaviorChanged: (FileConflictBehavior) -> Unit = {},
     onDownloadSubtitlesChanged: (Boolean) -> Unit = {},
+    onDownloadThumbnailsChanged: (Boolean) -> Unit = {},
+    onDownloadDescriptionsChanged: (Boolean) -> Unit = {},
+    onPlaylistItemLimitChanged: (PlaylistItemLimit) -> Unit = {},
     onSignInYouTube: () -> Unit,
     onImportCookiesFile: () -> Unit,
     onImportCookiesClipboard: () -> Unit,
@@ -215,6 +220,26 @@ internal fun SettingsScreen(
                 subtitle = "Save subtitles and lyrics (.srt) alongside media files when available.",
                 checked = preferences.downloadSubtitles,
                 onCheckedChange = onDownloadSubtitlesChanged,
+            )
+        }
+
+        item {
+            SettingSwitchCard(
+                icon = Icons.Rounded.Image,
+                title = "Download video thumbnail",
+                subtitle = "Save the video thumbnail image (.jpg) alongside media files.",
+                checked = preferences.downloadThumbnails,
+                onCheckedChange = onDownloadThumbnailsChanged,
+            )
+        }
+
+        item {
+            SettingSwitchCard(
+                icon = Icons.Rounded.Description,
+                title = "Save video description",
+                subtitle = "Save video details and description (.txt) alongside media files.",
+                checked = preferences.downloadDescriptions,
+                onCheckedChange = onDownloadDescriptionsChanged,
             )
         }
 
@@ -382,6 +407,53 @@ internal fun SettingsScreen(
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                             color = if (isSelected) Color.White else LinkLiftTextSecondary,
                                             textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Section 5: Playlist item limit
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Playlist item limit",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = "Maximum number of items to load when analyzing playlists or bulk links.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LinkLiftTextSecondary,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PlaylistItemLimit.entries.forEach { pref ->
+                                val isSelected = preferences.playlistItemLimit == pref
+                                Surface(
+                                    onClick = { onPlaylistItemLimitChanged(pref) },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isSelected) Color.White.copy(alpha = 0.15f) else LinkLiftCard.copy(alpha = 0.6f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isSelected) Color.White else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                    ),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Text(
+                                            text = pref.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) Color.White else LinkLiftTextSecondary,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
                                         )
                                     }
                                 }

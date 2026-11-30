@@ -43,6 +43,21 @@ class FormatPreferenceTest {
         assertEquals(QualityPreset.BestQuality, prefs.preferredQuality)
         assertEquals(VideoFormatPreference.Any, prefs.preferredVideoFormat)
         assertEquals(AudioFormatPreference.Any, prefs.preferredAudioFormat)
+        assertEquals(false, prefs.downloadSubtitles)
+        assertEquals(false, prefs.downloadThumbnails)
+        assertEquals(false, prefs.downloadDescriptions)
+        assertEquals(PlaylistItemLimit.Unlimited, prefs.playlistItemLimit)
+    }
+
+    @Test
+    fun playlistItemLimit_fromStorageKey_resolvesProperly() {
+        assertEquals(PlaylistItemLimit.Limit10, PlaylistItemLimit.fromStorageKey("10"))
+        assertEquals(PlaylistItemLimit.Limit25, PlaylistItemLimit.fromStorageKey("25"))
+        assertEquals(PlaylistItemLimit.Limit50, PlaylistItemLimit.fromStorageKey("50"))
+        assertEquals(PlaylistItemLimit.Limit100, PlaylistItemLimit.fromStorageKey("100"))
+        assertEquals(PlaylistItemLimit.Unlimited, PlaylistItemLimit.fromStorageKey("unlimited"))
+        assertEquals(PlaylistItemLimit.Unlimited, PlaylistItemLimit.fromStorageKey("invalid"))
+        assertEquals(PlaylistItemLimit.Unlimited, PlaylistItemLimit.fromStorageKey(null))
     }
 
     @Test

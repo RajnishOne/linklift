@@ -25,4 +25,7 @@ internal object PreferenceKeys {
     val customSubfolders = stringSetPreferencesKey("custom_subfolders")
     val fileConflictBehavior = stringPreferencesKey("file_conflict_behavior")
     val downloadSubtitles = booleanPreferencesKey("download_subtitles")
+    val downloadThumbnails = booleanPreferencesKey("download_thumbnails")
+    val downloadDescriptions = booleanPreferencesKey("download_descriptions")
+    val playlistItemLimit = stringPreferencesKey("playlist_item_limit")
 }

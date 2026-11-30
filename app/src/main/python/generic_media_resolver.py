@@ -878,7 +878,8 @@ def resolve_playlist(url, cookie_file_path=None, max_items=1000):
         raise ValueError("Empty media URL")
 
     try:
-        max_items_int = max(1, int(max_items))
+        val = int(max_items)
+        max_items_int = None if val <= 0 else max(1, val)
     except (TypeError, ValueError):
         max_items_int = 1000
 

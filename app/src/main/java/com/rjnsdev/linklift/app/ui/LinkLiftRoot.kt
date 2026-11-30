@@ -258,6 +258,9 @@ internal fun LinkLiftRoot(
                             onPreferredAudioFormatChanged = viewModel::updatePreferredAudioFormat,
                             onFileConflictBehaviorChanged = viewModel::updateFileConflictBehavior,
                             onDownloadSubtitlesChanged = viewModel::updateDownloadSubtitles,
+                            onDownloadThumbnailsChanged = viewModel::updateDownloadThumbnails,
+                            onDownloadDescriptionsChanged = viewModel::updateDownloadDescriptions,
+                            onPlaylistItemLimitChanged = viewModel::updatePlaylistItemLimit,
                             onSignInYouTube = {
                                 youTubeAuthLauncher.launch(YouTubeAuthActivity.createIntent(context))
                             },
