@@ -43,6 +43,8 @@ import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -431,13 +433,15 @@ internal fun SettingsScreen(
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             PlaylistItemLimit.entries.forEach { pref ->
                                 val isSelected = preferences.playlistItemLimit == pref
                                 Surface(
                                     onClick = { onPlaylistItemLimitChanged(pref) },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(
+                                        if (pref == PlaylistItemLimit.Unlimited) 1.65f else 1f
+                                    ),
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (isSelected) Color.White.copy(alpha = 0.15f) else LinkLiftCard.copy(alpha = 0.6f),
                                     border = BorderStroke(
@@ -451,7 +455,11 @@ internal fun SettingsScreen(
                                     ) {
                                         Text(
                                             text = pref.label,
-                                            style = MaterialTheme.typography.bodyMedium,
+                                            style = if (pref == PlaylistItemLimit.Unlimited) {
+                                                MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp)
+                                            } else {
+                                                MaterialTheme.typography.bodyMedium
+                                            },
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                             color = if (isSelected) Color.White else LinkLiftTextSecondary,
                                             textAlign = TextAlign.Center,
