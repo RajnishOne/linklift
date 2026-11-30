@@ -160,6 +160,23 @@ enum class FileConflictBehavior(
     }
 }
 
+enum class PlaylistItemLimit(
+    val storageKey: String,
+    val label: String,
+    val limit: Int,
+) {
+    Limit10(storageKey = "10", label = "10", limit = 10),
+    Limit25(storageKey = "25", label = "25", limit = 25),
+    Limit50(storageKey = "50", label = "50", limit = 50),
+    Limit100(storageKey = "100", label = "100", limit = 100),
+    Unlimited(storageKey = "unlimited", label = "Unlimited", limit = 0);
+
+    companion object {
+        fun fromStorageKey(key: String?): PlaylistItemLimit =
+            entries.firstOrNull { it.storageKey == key } ?: Unlimited
+    }
+}
+
 data class UserPreferences(
     val wifiOnly: Boolean = false,
     val completionNotifications: Boolean = true,
@@ -174,6 +191,9 @@ data class UserPreferences(
     val youtubeCookiesLastModified: Long = 0L,
     val fileConflictBehavior: FileConflictBehavior = FileConflictBehavior.Rename,
     val downloadSubtitles: Boolean = false,
+    val downloadThumbnails: Boolean = false,
+    val downloadDescriptions: Boolean = false,
+    val playlistItemLimit: PlaylistItemLimit = PlaylistItemLimit.Unlimited,
 ) {
     val effectiveDownloadPath: String
         get() = if (downloadSubfolder.isBlank()) "Download/LinkLift" else "Download/LinkLift/${downloadSubfolder.trim().trim('/')}"
