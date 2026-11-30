@@ -48,28 +48,11 @@ import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextSecondary
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun VideoPlayerSettingsSheet(
-    exoPlayer: ExoPlayer,
-    playbackSpeed: Float,
-    onPlaybackSpeedChange: (Float) -> Unit,
-    resizeMode: Int,
-    onResizeModeChange: (Int) -> Unit,
-    isMuted: Boolean,
-    onMutedChange: (Boolean) -> Unit,
-    isLooping: Boolean,
-    onLoopingChange: (Boolean) -> Unit,
-    availableFormats: List<MediaFormat>,
-    currentFormatId: String?,
-    onFormatSelected: ((MediaFormat) -> Unit)?,
-    availableSubtitles: List<SubtitleTrackOption>,
-    selectedSubtitleIndex: Int,
-    onSubtitleSelected: (Int) -> Unit,
-    availableAudioTracks: List<AudioTrackOption>,
-    selectedAudioIndex: Int,
-    onAudioSelected: (Int) -> Unit,
-    onDismiss: () -> Unit,
+    state: VideoPlayerSettingsUiState,
+    onEvent: (VideoPlayerSettingsEvent) -> Unit,
 ) {
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { onEvent(VideoPlayerSettingsEvent.Dismiss) },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = LinkLiftCard,
         contentColor = Color.White,
@@ -91,7 +74,7 @@ internal fun VideoPlayerSettingsSheet(
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.White,
                 )
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = { onEvent(VideoPlayerSettingsEvent.Dismiss) }) {
                     Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
                 }
             }
@@ -106,44 +89,37 @@ internal fun VideoPlayerSettingsSheet(
                 PlayerActionButton(
                     icon = Icons.Rounded.FastRewind,
                     label = "-10s",
-                    onClick = {
-                        val pos = (exoPlayer.currentPosition - 10_000).coerceAtLeast(0)
-                        exoPlayer.seekTo(pos)
-                    }
+                    onClick = { onEvent(VideoPlayerSettingsEvent.SeekRelative(-10_000L)) },
                 )
 
                 // Mute / Unmute
                 PlayerActionButton(
-                    icon = if (isMuted) Icons.AutoMirrored.Rounded.VolumeMute else Icons.AutoMirrored.Rounded.VolumeUp,
-                    label = if (isMuted) "Unmute" else "Mute",
-                    isActive = isMuted,
-                    onClick = { onMutedChange(!isMuted) }
+                    icon = if (state.isMuted) Icons.AutoMirrored.Rounded.VolumeMute else Icons.AutoMirrored.Rounded.VolumeUp,
+                    label = if (state.isMuted) "Unmute" else "Mute",
+                    isActive = state.isMuted,
+                    onClick = { onEvent(VideoPlayerSettingsEvent.MutedChange(!state.isMuted)) },
                 )
 
                 // Repeat toggle
                 PlayerActionButton(
-                    icon = if (isLooping) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                    label = if (isLooping) "Looping" else "Loop Off",
-                    isActive = isLooping,
-                    onClick = { onLoopingChange(!isLooping) }
+                    icon = if (state.isLooping) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                    label = if (state.isLooping) "Looping" else "Loop Off",
+                    isActive = state.isLooping,
+                    onClick = { onEvent(VideoPlayerSettingsEvent.LoopingChange(!state.isLooping)) },
                 )
 
                 // Fast Forward 10s
                 PlayerActionButton(
                     icon = Icons.Rounded.FastForward,
                     label = "+10s",
-                    onClick = {
-                        val duration = exoPlayer.duration.coerceAtLeast(0)
-                        val pos = (exoPlayer.currentPosition + 10_000).coerceAtMost(duration)
-                        exoPlayer.seekTo(pos)
-                    }
+                    onClick = { onEvent(VideoPlayerSettingsEvent.SeekRelative(10_000L)) },
                 )
             }
 
             // Playback Speed Selector
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Playback Speed (${playbackSpeed}x)",
+                    text = "Playback Speed (${state.playbackSpeed}x)",
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
                 )
@@ -154,8 +130,8 @@ internal fun VideoPlayerSettingsSheet(
                     val speeds = listOf(0.25f, 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
                     speeds.forEach { speed ->
                         FilterChip(
-                            selected = playbackSpeed == speed,
-                            onClick = { onPlaybackSpeedChange(speed) },
+                            selected = state.playbackSpeed == speed,
+                            onClick = { onEvent(VideoPlayerSettingsEvent.PlaybackSpeedChange(speed)) },
                             label = { Text("${speed}x") },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = Color.White,
@@ -167,7 +143,7 @@ internal fun VideoPlayerSettingsSheet(
             }
 
             // Video Quality Selection
-            if (availableFormats.isNotEmpty()) {
+            if (state.availableFormats.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Video Quality",
@@ -178,14 +154,12 @@ internal fun VideoPlayerSettingsSheet(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        availableFormats.forEach { fmt ->
+                        state.availableFormats.forEach { fmt ->
                             val label = fmt.label
-                            val isSelected = fmt.formatId == currentFormatId
+                            val isSelected = fmt.formatId == state.currentFormatId
                             FilterChip(
                                 selected = isSelected,
-                                onClick = {
-                                    onFormatSelected?.invoke(fmt)
-                                },
+                                onClick = { onEvent(VideoPlayerSettingsEvent.FormatSelected(fmt)) },
                                 label = { Text(label) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = Color.White,
@@ -216,8 +190,8 @@ internal fun VideoPlayerSettingsSheet(
                     )
                     modes.forEach { option ->
                         FilterChip(
-                            selected = resizeMode == option.mode,
-                            onClick = { onResizeModeChange(option.mode) },
+                            selected = state.resizeMode == option.mode,
+                            onClick = { onEvent(VideoPlayerSettingsEvent.ResizeModeChange(option.mode)) },
                             label = { Text(option.label) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = Color.White,
@@ -235,7 +209,7 @@ internal fun VideoPlayerSettingsSheet(
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
                 )
-                if (availableSubtitles.isEmpty()) {
+                if (state.availableSubtitles.isEmpty()) {
                     Text(
                         text = "No subtitle tracks detected in media source.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -247,24 +221,18 @@ internal fun VideoPlayerSettingsSheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         FilterChip(
-                            selected = selectedSubtitleIndex < 0,
-                            onClick = {
-                                onSubtitleSelected(-1)
-                                updateSubtitleTrack(exoPlayer, null)
-                            },
+                            selected = state.selectedSubtitleIndex < 0,
+                            onClick = { onEvent(VideoPlayerSettingsEvent.SubtitleSelected(-1)) },
                             label = { Text("Off") },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = Color.White,
                                 selectedLabelColor = Color(0xFF0F0F0F),
                             ),
                         )
-                        availableSubtitles.forEachIndexed { idx, sub ->
+                        state.availableSubtitles.forEachIndexed { idx, sub ->
                             FilterChip(
-                                selected = selectedSubtitleIndex == idx,
-                                onClick = {
-                                    onSubtitleSelected(idx)
-                                    updateSubtitleTrack(exoPlayer, sub)
-                                },
+                                selected = state.selectedSubtitleIndex == idx,
+                                onClick = { onEvent(VideoPlayerSettingsEvent.SubtitleSelected(idx)) },
                                 label = { Text(sub.label) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = Color.White,
@@ -277,7 +245,7 @@ internal fun VideoPlayerSettingsSheet(
             }
 
             // Audio Track Selection
-            if (availableAudioTracks.size > 1) {
+            if (state.availableAudioTracks.size > 1) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Audio Track",
@@ -288,13 +256,10 @@ internal fun VideoPlayerSettingsSheet(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        availableAudioTracks.forEachIndexed { idx, audio ->
+                        state.availableAudioTracks.forEachIndexed { idx, audio ->
                             FilterChip(
-                                selected = selectedAudioIndex == idx,
-                                onClick = {
-                                    onAudioSelected(idx)
-                                    updateAudioTrack(exoPlayer, audio)
-                                },
+                                selected = state.selectedAudioIndex == idx,
+                                onClick = { onEvent(VideoPlayerSettingsEvent.AudioSelected(idx)) },
                                 label = { Text(audio.label) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = Color.White,

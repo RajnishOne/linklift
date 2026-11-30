@@ -253,37 +253,18 @@ internal fun LinkLiftRoot(
                         AppScreen.Settings -> SettingsScreen(
                             preferences = uiState.settings,
                             onEvent = { event ->
-                                when (event) {
-                                    is SettingsEvent.WifiOnlyChanged -> viewModel.updateWifiOnly(event.enabled)
-                                    is SettingsEvent.NotificationsChanged -> viewModel.updateCompletionNotifications(event.enabled)
-                                    is SettingsEvent.OnlineVideoPreviewChanged -> viewModel.updateOnlineVideoPreview(event.enabled)
-                                    is SettingsEvent.PreferredPresetChanged -> viewModel.updatePreferredQuality(event.preset)
-                                    is SettingsEvent.PreferredVideoFormatChanged -> viewModel.updatePreferredVideoFormat(event.format)
-                                    is SettingsEvent.PreferredAudioFormatChanged -> viewModel.updatePreferredAudioFormat(event.format)
-                                    is SettingsEvent.FileConflictBehaviorChanged -> viewModel.updateFileConflictBehavior(event.behavior)
-                                    is SettingsEvent.DownloadSubtitlesChanged -> viewModel.updateDownloadSubtitles(event.enabled)
-                                    is SettingsEvent.DownloadThumbnailsChanged -> viewModel.updateDownloadThumbnails(event.enabled)
-                                    is SettingsEvent.DownloadDescriptionsChanged -> viewModel.updateDownloadDescriptions(event.enabled)
-                                    is SettingsEvent.PlaylistItemLimitChanged -> viewModel.updatePlaylistItemLimit(event.limit)
-                                    SettingsEvent.SignInYouTube -> {
+                                viewModel.onSettingsEvent(
+                                    event = event,
+                                    onSignInYouTube = {
                                         youTubeAuthLauncher.launch(YouTubeAuthActivity.createIntent(context))
-                                    }
-                                    SettingsEvent.ImportCookiesFile -> {
+                                    },
+                                    onImportCookiesFile = {
                                         importCookiesFileLauncher.launch(arrayOf("text/plain", "*/*"))
-                                    }
-                                    SettingsEvent.ImportCookiesClipboard -> {
-                                        val clipText = clipboardManager.getText()?.text.orEmpty()
-                                        if (clipText.isNotBlank()) {
-                                            viewModel.importCookiesFromText(clipText)
-                                        } else {
-                                            viewModel.showMessage("Clipboard is empty")
-                                        }
-                                    }
-                                    SettingsEvent.ClearYouTubeCookies -> viewModel.clearYouTubeCookies()
-                                    is SettingsEvent.DefaultSubfolderChanged -> viewModel.updateDefaultSubfolder(event.subfolder)
-                                    is SettingsEvent.CreateSubfolder -> viewModel.addCustomSubfolder(event.name)
-                                    is SettingsEvent.DeleteSubfolder -> viewModel.removeCustomSubfolder(event.name)
-                                }
+                                    },
+                                    clipboardTextProvider = {
+                                        clipboardManager.getText()?.text
+                                    },
+                                )
                             },
                         )
                     }

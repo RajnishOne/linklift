@@ -524,26 +524,46 @@ fun LinkLiftVideoPlayer(
     }
 
     if (showSettingsSheet) {
-        VideoPlayerSettingsSheet(
-            exoPlayer = exoPlayer,
+        val settingsState = VideoPlayerSettingsUiState(
             playbackSpeed = playbackSpeed,
-            onPlaybackSpeedChange = { playbackSpeed = it },
             resizeMode = resizeMode,
-            onResizeModeChange = { resizeMode = it },
             isMuted = isMuted,
-            onMutedChange = { isMuted = it },
             isLooping = isLooping,
-            onLoopingChange = { isLooping = it },
             availableFormats = availableFormats,
             currentFormatId = currentFormatId,
-            onFormatSelected = onFormatSelected,
             availableSubtitles = availableSubtitles,
             selectedSubtitleIndex = selectedSubtitleIndex,
-            onSubtitleSelected = { selectedSubtitleIndex = it },
             availableAudioTracks = availableAudioTracks,
             selectedAudioIndex = selectedAudioIndex,
-            onAudioSelected = { selectedAudioIndex = it },
-            onDismiss = { showSettingsSheet = false },
+        )
+        VideoPlayerSettingsSheet(
+            state = settingsState,
+            onEvent = { event ->
+                when (event) {
+                    is VideoPlayerSettingsEvent.PlaybackSpeedChange -> playbackSpeed = event.speed
+                    is VideoPlayerSettingsEvent.ResizeModeChange -> resizeMode = event.mode
+                    is VideoPlayerSettingsEvent.MutedChange -> isMuted = event.muted
+                    is VideoPlayerSettingsEvent.LoopingChange -> isLooping = event.looping
+                    is VideoPlayerSettingsEvent.FormatSelected -> onFormatSelected?.invoke(event.format)
+                    is VideoPlayerSettingsEvent.SubtitleSelected -> {
+                        selectedSubtitleIndex = event.index
+                        val option = if (event.index < 0) null else availableSubtitles.getOrNull(event.index)
+                        updateSubtitleTrack(exoPlayer, option)
+                    }
+                    is VideoPlayerSettingsEvent.AudioSelected -> {
+                        selectedAudioIndex = event.index
+                        availableAudioTracks.getOrNull(event.index)?.let { option ->
+                            updateAudioTrack(exoPlayer, option)
+                        }
+                    }
+                    is VideoPlayerSettingsEvent.SeekRelative -> {
+                        val duration = exoPlayer.duration.coerceAtLeast(0)
+                        val pos = (exoPlayer.currentPosition + event.offsetMs).coerceIn(0, duration)
+                        exoPlayer.seekTo(pos)
+                    }
+                    VideoPlayerSettingsEvent.Dismiss -> showSettingsSheet = false
+                }
+            },
         )
     }
 }
