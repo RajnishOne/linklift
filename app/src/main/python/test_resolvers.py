@@ -468,6 +468,67 @@ class TestGenericMediaResolver(unittest.TestCase):
         entry_empty = {}
         self.assertIsNone(_extract_best_subtitle(entry_empty))
 
+    def test_entry_payload_thumbnail_and_description(self):
+        from generic_media_resolver import _entry_payload
+        entry = {
+            "title": "Sample Video Title",
+            "description": "This is a detailed video description.",
+            "thumbnail": "https://i.ytimg.com/vi/sample/maxresdefault.jpg",
+            "duration": 120,
+            "extractor": "youtube",
+            "formats": [
+                {
+                    "format_id": "18",
+                    "url": "https://example.com/video.mp4",
+                    "ext": "mp4",
+                    "vcodec": "avc1",
+                    "acodec": "mp4a",
+                    "height": 360,
+                    "width": 640,
+                }
+            ],
+        }
+        payload = _entry_payload(entry)
+        self.assertIsNotNone(payload)
+        self.assertEqual(payload["thumbnail"], "https://i.ytimg.com/vi/sample/maxresdefault.jpg")
+        self.assertEqual(payload["description"], "This is a detailed video description.")
+        self.assertEqual(payload["title"], "Sample Video Title")
+
+    def test_resolve_playlist_max_items_options(self):
+        from unittest.mock import patch
+        from generic_media_resolver import resolve_playlist
+
+        captured_options = []
+
+        class MockYDL:
+            def __init__(self, opts):
+                captured_options.append(opts)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def extract_info(self, url, download=False):
+                return {"_type": "playlist", "entries": []}
+
+        with patch("generic_media_resolver.YoutubeDL", MockYDL):
+            resolve_playlist("https://www.youtube.com/playlist?list=PL123", max_items=10)
+            self.assertEqual(captured_options[-1]["playlistend"], 10)
+
+            resolve_playlist("https://www.youtube.com/playlist?list=PL123", max_items=50)
+            self.assertEqual(captured_options[-1]["playlistend"], 50)
+
+            resolve_playlist("https://www.youtube.com/playlist?list=PL123", max_items=0)
+            self.assertIsNone(captured_options[-1]["playlistend"])
+
+            resolve_playlist("https://www.youtube.com/playlist?list=PL123", max_items=-1)
+            self.assertIsNone(captured_options[-1]["playlistend"])
+
+            resolve_playlist("https://www.youtube.com/playlist?list=PL123", max_items="invalid")
+            self.assertEqual(captured_options[-1]["playlistend"], 1000)
+
 
 class TestInstagramResolver(unittest.TestCase):
 
