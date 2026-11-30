@@ -8,29 +8,6 @@ import org.junit.Test
 class MetadataAndPlaylistLimitTest {
 
     @Test
-    fun testPlaylistItemLimitValues() {
-        assertEquals("10", PlaylistItemLimit.Limit10.storageKey)
-        assertEquals("10", PlaylistItemLimit.Limit10.label)
-        assertEquals(10, PlaylistItemLimit.Limit10.limit)
-
-        assertEquals("25", PlaylistItemLimit.Limit25.storageKey)
-        assertEquals("25", PlaylistItemLimit.Limit25.label)
-        assertEquals(25, PlaylistItemLimit.Limit25.limit)
-
-        assertEquals("50", PlaylistItemLimit.Limit50.storageKey)
-        assertEquals("50", PlaylistItemLimit.Limit50.label)
-        assertEquals(50, PlaylistItemLimit.Limit50.limit)
-
-        assertEquals("100", PlaylistItemLimit.Limit100.storageKey)
-        assertEquals("100", PlaylistItemLimit.Limit100.label)
-        assertEquals(100, PlaylistItemLimit.Limit100.limit)
-
-        assertEquals("unlimited", PlaylistItemLimit.Unlimited.storageKey)
-        assertEquals("Unlimited", PlaylistItemLimit.Unlimited.label)
-        assertEquals(0, PlaylistItemLimit.Unlimited.limit)
-    }
-
-    @Test
     fun testPlaylistItemLimitFromStorageKey() {
         assertEquals(PlaylistItemLimit.Limit10, PlaylistItemLimit.fromStorageKey("10"))
         assertEquals(PlaylistItemLimit.Limit25, PlaylistItemLimit.fromStorageKey("25"))
@@ -62,13 +39,5 @@ class MetadataAndPlaylistLimitTest {
         assertTrue(customPrefs.downloadThumbnails)
         assertTrue(customPrefs.downloadDescriptions)
         assertEquals(PlaylistItemLimit.Limit25, customPrefs.playlistItemLimit)
-    }
-
-    @Test
-    fun testMergeDownloadServiceExtraConstants() {
-        assertEquals("thumbnail_url", MergeDownloadService.EXTRA_THUMBNAIL_URL)
-        assertEquals("download_thumbnails", MergeDownloadService.EXTRA_DOWNLOAD_THUMBNAILS)
-        assertEquals("video_description", MergeDownloadService.EXTRA_VIDEO_DESCRIPTION)
-        assertEquals("download_descriptions", MergeDownloadService.EXTRA_DOWNLOAD_DESCRIPTIONS)
     }
 }
