@@ -227,7 +227,7 @@ internal fun SettingsScreen(
             SettingSwitchCard(
                 icon = Icons.Rounded.Image,
                 title = "Download video thumbnail",
-                subtitle = "Save the video thumbnail image (.jpg) alongside media files.",
+                subtitle = "Save the video thumbnail image (.jpg, .webp) alongside media files.",
                 checked = preferences.downloadThumbnails,
                 onCheckedChange = onDownloadThumbnailsChanged,
             )

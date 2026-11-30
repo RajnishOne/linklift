@@ -633,6 +633,8 @@ class MergeDownloadService : Service() {
         val muxedTemp = File(tempDir, "${jobId}_muxed.${outputExtension(outputFileName, mimeType)}")
         val mp3Temp = File(tempDir, "${jobId}_converted.mp3")
         val srtTemp = File(tempDir, "${jobId}_subtitles.srt")
+        val thumbTemp = File(tempDir, "${jobId}_thumb.tmp")
+        val descTemp = File(tempDir, "${jobId}_desc.txt")
 
         try {
             val hasVideo = videoUrl.isNotBlank()
@@ -747,9 +749,8 @@ class MergeDownloadService : Service() {
 
             if (downloadThumbnails && !thumbnailUrl.isNullOrBlank()) {
                 runCatching {
-                    val thumbTemp = File(tempDir, "${jobId}_thumb.tmp")
                     val thumbExt = downloadThumbnailFile(thumbnailUrl, thumbTemp)
-                    if (thumbTemp.exists() && thumbTemp.length() > 0L) {
+                    if (thumbExt != null && thumbTemp.exists() && thumbTemp.length() > 0L) {
                         val baseName = outputFileName.substringBeforeLast('.', outputFileName)
                         val thumbFileName = "$baseName.$thumbExt"
                         val thumbMime = when (thumbExt) {
@@ -771,7 +772,6 @@ class MergeDownloadService : Service() {
 
             if (downloadDescriptions && !videoDescription.isNullOrBlank()) {
                 runCatching {
-                    val descTemp = File(tempDir, "${jobId}_desc.txt")
                     descTemp.writeText(videoDescription, Charsets.UTF_8)
                     if (descTemp.exists() && descTemp.length() > 0L) {
                         val baseName = outputFileName.substringBeforeLast('.', outputFileName)
@@ -827,6 +827,8 @@ class MergeDownloadService : Service() {
             runCatching { if (muxedTemp.exists()) muxedTemp.delete() }
             runCatching { if (mp3Temp.exists()) mp3Temp.delete() }
             runCatching { if (srtTemp.exists()) srtTemp.delete() }
+            runCatching { if (thumbTemp.exists()) thumbTemp.delete() }
+            runCatching { if (descTemp.exists()) descTemp.delete() }
         }
     }
 
@@ -845,14 +847,14 @@ class MergeDownloadService : Service() {
         }
     }
 
-    private fun downloadThumbnailFile(url: String, target: File): String {
+    private fun downloadThumbnailFile(url: String, target: File): String? {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", linkLiftUserAgent)
             .build()
         okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return "jpg"
-            val body = response.body ?: return "jpg"
+            if (!response.isSuccessful) return null
+            val body = response.body ?: return null
             target.outputStream().use { out ->
                 body.byteStream().copyTo(out)
             }
