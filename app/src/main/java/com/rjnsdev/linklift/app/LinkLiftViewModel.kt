@@ -2566,11 +2566,6 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     ) {
         val cleanSub = subfolder?.let { MergeDownloadService.sanitizeSubfolder(it) }?.takeIf { it.isNotBlank() }
         downloadStore.save(downloadId, sourceUrl, cleanSub)
-        appContext.linkLiftDataStore.edit { prefs ->
-            val currentIds = prefs[PreferenceKeys.downloadIds]?.toMutableSet() ?: mutableSetOf()
-            currentIds += downloadId.toString()
-            prefs[PreferenceKeys.downloadIds] = currentIds
-        }
     }
 
     private suspend fun refreshDownloads() {
@@ -2625,11 +2620,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     }
 
     private suspend fun readTrackedIds(): Set<Long> {
-        return appContext.linkLiftDataStore.data
+        val dbIds = downloadStore.getAllIds()
+        val dsIds = appContext.linkLiftDataStore.data
             .catch { emit(emptyPreferences()) }
             .map { prefs -> prefs[PreferenceKeys.downloadIds].orEmpty() }
             .map { ids -> ids.mapNotNull { it.toString().toLongOrNull() }.toSet() }
             .first()
+        return dbIds + dsIds
     }
 
     private suspend fun readTrackedSourceUrls(): Map<Long, String> {
@@ -2647,7 +2644,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             .catch { emit(emptyPreferences()) }
             .map { prefs -> parseDownloadSourceMap(prefs[PreferenceKeys.downloadSubfolders]) }
             .first()
-        return dbSubs + dsSubs
+        return dsSubs + dbSubs
     }
 
     private fun parseDownloadSourceMap(raw: String?): MutableMap<Long, String> {

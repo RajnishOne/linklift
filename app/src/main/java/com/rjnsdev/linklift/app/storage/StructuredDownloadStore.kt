@@ -63,7 +63,12 @@ class StructuredDownloadStore(context: Context) {
     /**
      * Persist or update a download record.
      */
-    fun save(id: Long, sourceUrl: String, subfolder: String? = null, createdAt: Long = System.currentTimeMillis()) {
+    suspend fun save(
+        id: Long,
+        sourceUrl: String,
+        subfolder: String? = null,
+        createdAt: Long = System.currentTimeMillis()
+    ) = withContext(Dispatchers.IO) {
         val db = dbHelper.writableDatabase
         val values = ContentValues().apply {
             put(DatabaseHelper.COLUMN_ID, id)
@@ -82,7 +87,7 @@ class StructuredDownloadStore(context: Context) {
     /**
      * Get a download record by id.
      */
-    fun get(id: Long): DownloadRecord? {
+    suspend fun get(id: Long): DownloadRecord? = withContext(Dispatchers.IO) {
         val db = dbHelper.readableDatabase
         val cursor = db.query(
             DatabaseHelper.TABLE_DOWNLOADS,
@@ -98,7 +103,7 @@ class StructuredDownloadStore(context: Context) {
             null,
             null
         )
-        return cursor.use {
+        cursor.use {
             if (it.moveToFirst()) {
                 it.toDownloadRecord()
             } else null
@@ -108,7 +113,7 @@ class StructuredDownloadStore(context: Context) {
     /**
      * Return all source URLs mapped by download id.
      */
-    fun getAllSourceUrls(): Map<Long, String> {
+    suspend fun getAllSourceUrls(): Map<Long, String> = withContext(Dispatchers.IO) {
         val db = dbHelper.readableDatabase
         val cursor = db.query(
             DatabaseHelper.TABLE_DOWNLOADS,
@@ -119,7 +124,7 @@ class StructuredDownloadStore(context: Context) {
             null,
             null
         )
-        return cursor.use { c ->
+        cursor.use { c ->
             buildMap {
                 while (c.moveToNext()) {
                     val id = c.getLong(0)
@@ -135,7 +140,7 @@ class StructuredDownloadStore(context: Context) {
     /**
      * Return all subfolders mapped by download id (excluding null or blank values).
      */
-    fun getAllSubfolders(): Map<Long, String> {
+    suspend fun getAllSubfolders(): Map<Long, String> = withContext(Dispatchers.IO) {
         val db = dbHelper.readableDatabase
         val cursor = db.query(
             DatabaseHelper.TABLE_DOWNLOADS,
@@ -146,7 +151,7 @@ class StructuredDownloadStore(context: Context) {
             null,
             null
         )
-        return cursor.use { c ->
+        cursor.use { c ->
             buildMap {
                 while (c.moveToNext()) {
                     val id = c.getLong(0)
@@ -160,9 +165,32 @@ class StructuredDownloadStore(context: Context) {
     }
 
     /**
+     * Return all download IDs tracked in the database.
+     */
+    suspend fun getAllIds(): Set<Long> = withContext(Dispatchers.IO) {
+        val db = dbHelper.readableDatabase
+        val cursor = db.query(
+            DatabaseHelper.TABLE_DOWNLOADS,
+            arrayOf(DatabaseHelper.COLUMN_ID),
+            null,
+            null,
+            null,
+            null,
+            null
+        )
+        cursor.use { c ->
+            buildSet {
+                while (c.moveToNext()) {
+                    add(c.getLong(0))
+                }
+            }
+        }
+    }
+
+    /**
      * Return all download records sorted by creation date descending.
      */
-    fun getAllRecords(): List<DownloadRecord> {
+    suspend fun getAllRecords(): List<DownloadRecord> = withContext(Dispatchers.IO) {
         val db = dbHelper.readableDatabase
         val cursor = db.query(
             DatabaseHelper.TABLE_DOWNLOADS,
@@ -178,7 +206,7 @@ class StructuredDownloadStore(context: Context) {
             null,
             "${DatabaseHelper.COLUMN_CREATED_AT} DESC"
         )
-        return cursor.use { c ->
+        cursor.use { c ->
             buildList {
                 while (c.moveToNext()) {
                     add(c.toDownloadRecord())
@@ -190,24 +218,24 @@ class StructuredDownloadStore(context: Context) {
     /**
      * Remove a single download record.
      */
-    fun remove(id: Long): Boolean {
+    suspend fun remove(id: Long): Boolean = withContext(Dispatchers.IO) {
         val db = dbHelper.writableDatabase
         val count = db.delete(
             DatabaseHelper.TABLE_DOWNLOADS,
             "${DatabaseHelper.COLUMN_ID} = ?",
             arrayOf(id.toString())
         )
-        return count > 0
+        count > 0
     }
 
     /**
      * Remove multiple download records by ID.
      */
-    fun remove(ids: Collection<Long>): Int {
-        if (ids.isEmpty()) return 0
+    suspend fun remove(ids: Collection<Long>): Int = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext 0
         val db = dbHelper.writableDatabase
         db.beginTransaction()
-        return try {
+        try {
             var count = 0
             ids.chunked(500).forEach { chunk ->
                 val placeholders = chunk.joinToString(",") { "?" }
@@ -228,7 +256,7 @@ class StructuredDownloadStore(context: Context) {
     /**
      * Clear all records.
      */
-    fun clear() {
+    suspend fun clear() = withContext(Dispatchers.IO) {
         val db = dbHelper.writableDatabase
         db.delete(DatabaseHelper.TABLE_DOWNLOADS, null, null)
     }

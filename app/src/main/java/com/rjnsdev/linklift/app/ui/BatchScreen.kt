@@ -51,6 +51,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.rjnsdev.linklift.app.R
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,7 +94,7 @@ internal fun BatchScreen(
 
     if (showFolderDialog) {
         FolderSelectionDialog(
-            title = "Choose Batch Folder",
+            title = stringResource(R.string.batch_choose_folder),
             selectedSubfolder = uiState.targetSubfolder,
             availableSubfolders = uiState.settings.customSubfolders,
             onSelectSubfolder = onSelectTargetSubfolder,
@@ -169,22 +172,22 @@ internal fun BatchScreen(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            InfoChip(title = "${batch.returnedCount}", value = "Items shown", compact = true)
+                            InfoChip(title = "${batch.returnedCount}", value = stringResource(R.string.batch_items_shown), compact = true)
                             if (batch.totalCount > batch.returnedCount) {
-                                InfoChip(title = "${batch.totalCount}", value = "Total available", compact = true)
+                                InfoChip(title = "${batch.totalCount}", value = stringResource(R.string.batch_total_available), compact = true)
                             }
-                            InfoChip(title = "$selectedCount", value = "Selected", compact = true)
+                            InfoChip(title = "$selectedCount", value = stringResource(R.string.batch_selected), compact = true)
                         }
                         if (batch.isTruncated) {
                             Text(
-                                text = "Showing first ${batch.returnedCount} of ${batch.totalCount} items. Open source link to download the rest.",
+                                text = stringResource(R.string.batch_showing_first, batch.returnedCount, batch.totalCount),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = LinkLiftTextSecondary,
                             )
                         }
                         if (batch.entries.size > BATCH_AUTO_SELECT_LIMIT) {
                             Text(
-                                text = "Large batch. Nothing selected by default. Check the items you want to download.",
+                                text = stringResource(R.string.batch_large_notice),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = LinkLiftTextSecondary,
                             )
@@ -198,7 +201,7 @@ internal fun BatchScreen(
                     NeonCard(contentPadding = PaddingValues(14.dp), shape = RoundedCornerShape(18.dp)) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                text = if (isProcessing) "Resolving links..." else "Batch complete",
+                                text = if (isProcessing) stringResource(R.string.batch_resolving_links) else stringResource(R.string.batch_complete),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
@@ -235,7 +238,7 @@ internal fun BatchScreen(
                 NeonCard(contentPadding = PaddingValues(12.dp), shape = RoundedCornerShape(18.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Format",
+                            text = stringResource(R.string.batch_format),
                             style = MaterialTheme.typography.labelMedium,
                             color = LinkLiftTextSecondary,
                         )
@@ -246,7 +249,7 @@ internal fun BatchScreen(
                             val isAudio = uiState.batchAudioOnly
                             val videoSubtitle = when {
                                 uiState.batchQualityPreset != null -> uiState.batchQualityPreset.label
-                                uiState.settings.preferredQuality == QualityPreset.AskEveryTime -> "Ask every time (tap to set)"
+                                uiState.settings.preferredQuality == QualityPreset.AskEveryTime -> stringResource(R.string.batch_ask_every_time)
                                 else -> uiState.settings.preferredQuality.label
                             }
 
@@ -276,13 +279,13 @@ internal fun BatchScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Videocam,
-                                        contentDescription = "Video",
+                                        contentDescription = stringResource(R.string.batch_video),
                                         tint = if (!isAudio) Color.White else LinkLiftTextSecondary,
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Video",
+                                            text = stringResource(R.string.batch_video),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = if (!isAudio) FontWeight.Bold else FontWeight.Medium,
                                             color = if (!isAudio) Color.White else LinkLiftTextSecondary,
@@ -298,7 +301,7 @@ internal fun BatchScreen(
                                     if (!isAudio) {
                                         Icon(
                                             imageVector = Icons.Rounded.Tune,
-                                            contentDescription = "Change quality",
+                                            contentDescription = stringResource(R.string.batch_change_quality),
                                             tint = Color.White.copy(alpha = 0.7f),
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -324,13 +327,13 @@ internal fun BatchScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Audiotrack,
-                                        contentDescription = "Audio only",
+                                        contentDescription = stringResource(R.string.batch_audio_only),
                                         tint = if (isAudio) Color.White else LinkLiftTextSecondary,
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Audio only",
+                                            text = stringResource(R.string.batch_audio_only),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = if (isAudio) FontWeight.Bold else FontWeight.Medium,
                                             color = if (isAudio) Color.White else LinkLiftTextSecondary,
@@ -376,12 +379,12 @@ internal fun BatchScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (isProcessing) {
-                                    "Queuing downloads..."
+                                    stringResource(R.string.batch_queuing)
                                 } else if (selectedCount > 0) {
                                     val kindLabel = if (uiState.batchAudioOnly) "audio" else "item"
-                                    "Download $selectedCount $kindLabel${if (selectedCount == 1) "" else "s"}"
+                                    pluralStringResource(R.plurals.batch_download_selected, selectedCount, selectedCount, kindLabel)
                                 } else {
-                                    "Select items to download"
+                                    stringResource(R.string.batch_select_items_to_download)
                                 },
                                 color = if (!isProcessing && selectedCount > 0) Color(0xFF0F0F0F) else LinkLiftTextMuted,
                                 style = MaterialTheme.typography.titleSmall,
@@ -412,14 +415,14 @@ internal fun BatchScreen(
                                     enabled = !isProcessing && selectedCount > 0,
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                 ) {
-                                    Text("Clear", style = MaterialTheme.typography.labelMedium)
+                                    Text(stringResource(R.string.batch_clear), style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                             TextButton(
                                 onClick = onCancel,
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                             ) {
-                                Text(if (isProcessing) "Stop batch" else "Cancel", style = MaterialTheme.typography.labelMedium)
+                                Text(if (isProcessing) stringResource(R.string.batch_stop) else stringResource(R.string.batch_cancel), style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -435,12 +438,12 @@ internal fun BatchScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Entries (${batch.entries.size})",
+                        text = stringResource(R.string.batch_entries_count, batch.entries.size),
                         style = MaterialTheme.typography.titleSmall,
                         color = LinkLiftTextSecondary,
                     )
                     Text(
-                        text = "$selectedCount selected",
+                        text = stringResource(R.string.batch_selected_count, selectedCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.7f),
                     )
@@ -495,7 +498,7 @@ internal fun BatchScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     val kindLabel = if (uiState.batchAudioOnly) "audio" else "item"
                     Text(
-                        text = "Download $selectedCount $kindLabel${if (selectedCount == 1) "" else "s"}",
+                        text = pluralStringResource(R.plurals.batch_download_selected, selectedCount, selectedCount, kindLabel),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                     )
