@@ -1,5 +1,6 @@
 package com.rjnsdev.linklift.app
 
+import com.rjnsdev.linklift.app.ui.*
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftInstagramPink
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftYouTubeRed
 import org.junit.Assert.assertEquals

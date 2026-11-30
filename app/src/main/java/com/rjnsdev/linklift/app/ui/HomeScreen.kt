@@ -1,4 +1,7 @@
-package com.rjnsdev.linklift.app
+package com.rjnsdev.linklift.app.ui
+
+import com.rjnsdev.linklift.app.*
+import com.rjnsdev.linklift.app.util.*
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement

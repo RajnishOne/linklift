@@ -1,4 +1,6 @@
-package com.rjnsdev.linklift.app
+package com.rjnsdev.linklift.app.util
+
+import com.rjnsdev.linklift.app.*
 
 import android.app.DownloadManager
 import android.content.ClipData
