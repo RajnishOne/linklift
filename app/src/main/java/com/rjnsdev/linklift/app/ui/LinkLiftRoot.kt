@@ -252,35 +252,39 @@ internal fun LinkLiftRoot(
                         )
                         AppScreen.Settings -> SettingsScreen(
                             preferences = uiState.settings,
-                            onWifiOnlyChanged = viewModel::updateWifiOnly,
-                            onNotificationsChanged = viewModel::updateCompletionNotifications,
-                            onOnlineVideoPreviewChanged = viewModel::updateOnlineVideoPreview,
-                            onPreferredPresetChanged = viewModel::updatePreferredQuality,
-                            onPreferredVideoFormatChanged = viewModel::updatePreferredVideoFormat,
-                            onPreferredAudioFormatChanged = viewModel::updatePreferredAudioFormat,
-                            onFileConflictBehaviorChanged = viewModel::updateFileConflictBehavior,
-                            onDownloadSubtitlesChanged = viewModel::updateDownloadSubtitles,
-                            onDownloadThumbnailsChanged = viewModel::updateDownloadThumbnails,
-                            onDownloadDescriptionsChanged = viewModel::updateDownloadDescriptions,
-                            onPlaylistItemLimitChanged = viewModel::updatePlaylistItemLimit,
-                            onSignInYouTube = {
-                                youTubeAuthLauncher.launch(YouTubeAuthActivity.createIntent(context))
-                            },
-                            onImportCookiesFile = {
-                                importCookiesFileLauncher.launch(arrayOf("text/plain", "*/*"))
-                            },
-                            onImportCookiesClipboard = {
-                                val clipText = clipboardManager.getText()?.text.orEmpty()
-                                if (clipText.isNotBlank()) {
-                                    viewModel.importCookiesFromText(clipText)
-                                } else {
-                                    viewModel.showMessage("Clipboard is empty")
+                            onEvent = { event ->
+                                when (event) {
+                                    is SettingsEvent.WifiOnlyChanged -> viewModel.updateWifiOnly(event.enabled)
+                                    is SettingsEvent.NotificationsChanged -> viewModel.updateCompletionNotifications(event.enabled)
+                                    is SettingsEvent.OnlineVideoPreviewChanged -> viewModel.updateOnlineVideoPreview(event.enabled)
+                                    is SettingsEvent.PreferredPresetChanged -> viewModel.updatePreferredQuality(event.preset)
+                                    is SettingsEvent.PreferredVideoFormatChanged -> viewModel.updatePreferredVideoFormat(event.format)
+                                    is SettingsEvent.PreferredAudioFormatChanged -> viewModel.updatePreferredAudioFormat(event.format)
+                                    is SettingsEvent.FileConflictBehaviorChanged -> viewModel.updateFileConflictBehavior(event.behavior)
+                                    is SettingsEvent.DownloadSubtitlesChanged -> viewModel.updateDownloadSubtitles(event.enabled)
+                                    is SettingsEvent.DownloadThumbnailsChanged -> viewModel.updateDownloadThumbnails(event.enabled)
+                                    is SettingsEvent.DownloadDescriptionsChanged -> viewModel.updateDownloadDescriptions(event.enabled)
+                                    is SettingsEvent.PlaylistItemLimitChanged -> viewModel.updatePlaylistItemLimit(event.limit)
+                                    SettingsEvent.SignInYouTube -> {
+                                        youTubeAuthLauncher.launch(YouTubeAuthActivity.createIntent(context))
+                                    }
+                                    SettingsEvent.ImportCookiesFile -> {
+                                        importCookiesFileLauncher.launch(arrayOf("text/plain", "*/*"))
+                                    }
+                                    SettingsEvent.ImportCookiesClipboard -> {
+                                        val clipText = clipboardManager.getText()?.text.orEmpty()
+                                        if (clipText.isNotBlank()) {
+                                            viewModel.importCookiesFromText(clipText)
+                                        } else {
+                                            viewModel.showMessage("Clipboard is empty")
+                                        }
+                                    }
+                                    SettingsEvent.ClearYouTubeCookies -> viewModel.clearYouTubeCookies()
+                                    is SettingsEvent.DefaultSubfolderChanged -> viewModel.updateDefaultSubfolder(event.subfolder)
+                                    is SettingsEvent.CreateSubfolder -> viewModel.addCustomSubfolder(event.name)
+                                    is SettingsEvent.DeleteSubfolder -> viewModel.removeCustomSubfolder(event.name)
                                 }
                             },
-                            onClearYouTubeCookies = viewModel::clearYouTubeCookies,
-                            onDefaultSubfolderChanged = viewModel::updateDefaultSubfolder,
-                            onCreateSubfolder = viewModel::addCustomSubfolder,
-                            onDeleteSubfolder = viewModel::removeCustomSubfolder,
                         )
                     }
                 }
