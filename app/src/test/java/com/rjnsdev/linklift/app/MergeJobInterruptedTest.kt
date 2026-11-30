@@ -273,20 +273,22 @@ class MergeJobInterruptedTest {
 
             MergeDownloadService.enqueue(
                 context = null,
-                jobId = "test-blank-urls",
-                sourceUrl = "https://example.com/video",
-                title = "Blank Test",
-                description = "720p",
-                outputFileName = "test.mp4",
-                mimeType = "video/mp4",
-                videoUrl = "",
-                videoExt = "mp4",
-                videoHeaders = emptyMap(),
-                videoSize = 0L,
-                audioUrl = "   ",
-                audioExt = "m4a",
-                audioHeaders = emptyMap(),
-                audioSize = 0L,
+                request = MergeDownloadRequest(
+                    jobId = "test-blank-urls",
+                    sourceUrl = "https://example.com/video",
+                    title = "Blank Test",
+                    description = "720p",
+                    outputFileName = "test.mp4",
+                    mimeType = "video/mp4",
+                    videoUrl = "",
+                    videoExt = "mp4",
+                    videoHeaders = emptyMap(),
+                    videoSize = 0L,
+                    audioUrl = "   ",
+                    audioExt = "m4a",
+                    audioHeaders = emptyMap(),
+                    audioSize = 0L,
+                )
             )
 
             assertFalse("Foreground service must NOT be started for empty URLs", startForegroundServiceCalled)
@@ -420,20 +422,22 @@ class MergeJobInterruptedTest {
 
             MergeDownloadService.enqueue(
                 context = null,
-                jobId = "test-null-context-job",
-                sourceUrl = "https://example.com/video",
-                title = "Valid Stream Test",
-                description = "720p",
-                outputFileName = "test.mp4",
-                mimeType = "video/mp4",
-                videoUrl = "https://example.com/video.mp4",
-                videoExt = "mp4",
-                videoHeaders = emptyMap(),
-                videoSize = 1000L,
-                audioUrl = "https://example.com/audio.m4a",
-                audioExt = "m4a",
-                audioHeaders = emptyMap(),
-                audioSize = 500L,
+                request = MergeDownloadRequest(
+                    jobId = "test-null-context-job",
+                    sourceUrl = "https://example.com/video",
+                    title = "Valid Stream Test",
+                    description = "720p",
+                    outputFileName = "test.mp4",
+                    mimeType = "video/mp4",
+                    videoUrl = "https://example.com/video.mp4",
+                    videoExt = "mp4",
+                    videoHeaders = emptyMap(),
+                    videoSize = 1000L,
+                    audioUrl = "https://example.com/audio.m4a",
+                    audioExt = "m4a",
+                    audioHeaders = emptyMap(),
+                    audioSize = 500L,
+                )
             )
 
             assertFalse("Service invoker must not be called with null context", startForegroundServiceCalled)

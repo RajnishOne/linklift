@@ -12,11 +12,10 @@ import java.util.Locale
 
 class YouTubeExtractor(
     private val context: Context,
+    private val pythonMediaResolver: PythonMediaResolver = PythonMediaResolver(context),
 ) {
     fun ensurePythonStarted() {
-        if (!Python.isStarted()) {
-            Python.start(AndroidPlatform(context))
-        }
+        pythonMediaResolver.ensurePythonStarted()
     }
 
     fun resolveWithPythonOrFallback(url: String, onFallback: suspend (String) -> MediaPreview): MediaPreview {
@@ -38,28 +37,11 @@ class YouTubeExtractor(
     }
 
     fun invokePythonResolver(url: String): MediaPreview? {
-        ensurePythonStarted()
-        val python = Python.getInstance()
-        val module = python.getModule("generic_media_resolver")
-        val cookiePath = CookieHelper.getCookieFilePath(context)
-        val payload = module.callAttr("resolve_url", url, cookiePath).toString()
-        return buildPreviewFromPythonPayload(
-            sourceUrl = url,
-            payload = payload,
-            defaultDescription = "Resolved with yt-dlp from a public media link",
-        )
+        return pythonMediaResolver.invokePythonResolver(url)
     }
 
     fun resolvePlaylist(rawUrl: String, limit: Int): LinkBatch? {
-        if (!URLUtil.isNetworkUrl(rawUrl)) return null
-        return runCatching {
-            ensurePythonStarted()
-            val python = Python.getInstance()
-            val module = python.getModule("generic_media_resolver")
-            val cookiePath = CookieHelper.getCookieFilePath(context)
-            val payload = module.callAttr("resolve_playlist", rawUrl, cookiePath, limit).toString()
-            buildPlaylistBatchFromPayload(rawUrl, payload)
-        }.getOrNull()
+        return pythonMediaResolver.resolvePlaylist(rawUrl, limit)
     }
 
     fun ytDlpFailureMessage(url: String, message: String): String {

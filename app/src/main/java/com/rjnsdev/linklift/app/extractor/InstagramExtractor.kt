@@ -16,7 +16,7 @@ import java.util.Locale
 class InstagramExtractor(
     private val context: Context,
     private val okHttpClient: OkHttpClient,
-    private val youTubeExtractor: YouTubeExtractor,
+    private val pythonMediaResolver: PythonMediaResolver,
 ) {
     private val instagramWebAppId = "936619743392459"
     private val instagramReelGraphQlDocId = "24368985919464652"
@@ -56,11 +56,11 @@ class InstagramExtractor(
     fun inspectInstagramWithInstaloader(url: String): MediaPreview? {
         val shortcode = instagramShortcode(url) ?: return null
         return runCatching {
-            youTubeExtractor.ensurePythonStarted()
+            pythonMediaResolver.ensurePythonStarted()
             val python = Python.getInstance()
             val module = python.getModule("instagram_resolver")
             val payload = module.callAttr("resolve_instagram_shortcode", shortcode).toString()
-            youTubeExtractor.buildPreviewFromPythonPayload(
+            pythonMediaResolver.buildPreviewFromPythonPayload(
                 sourceUrl = url,
                 payload = payload,
                 defaultDescription = instagramDescription(url),
@@ -214,7 +214,7 @@ class InstagramExtractor(
 
         runCatching { fallbackInspectMediaUrl(url) }.getOrNull()?.let { return it }
 
-        return runCatching { youTubeExtractor.invokePythonResolver(url) }
+        return runCatching { pythonMediaResolver.invokePythonResolver(url) }
             .getOrNull()
             ?: throw IllegalArgumentException(
                 "Couldn't read this Instagram link. Try another public post or reel link."

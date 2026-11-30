@@ -1,5 +1,7 @@
 package com.rjnsdev.linklift.app
 
+import android.os.Parcelable
+import kotlinx.parcelize.Parcelize
 import java.util.Locale
 
 internal const val BATCH_MAX_ITEMS = 1000
@@ -259,6 +261,7 @@ data class MediaPreview(
     val thumbnailUrl: String? = null,
 )
 
+@Parcelize
 data class MergeDownloadRequest(
     val jobId: String,
     val sourceUrl: String,
@@ -284,53 +287,31 @@ data class MergeDownloadRequest(
     val downloadThumbnails: Boolean = false,
     val videoDescription: String? = null,
     val downloadDescriptions: Boolean = false,
-)
+) : Parcelable
 
-sealed interface DownloadId {
+sealed interface DownloadId : Parcelable {
+    @Parcelize
     data class System(val id: Long) : DownloadId {
         override fun toString(): String = id.toString()
     }
 
-    data class Merge(
-        val jobId: String,
-        val cachedNumericId: Long? = null,
-    ) : DownloadId {
+    @Parcelize
+    data class Merge(val jobId: String) : DownloadId {
         override fun toString(): String = jobId
     }
 
-    val numericId: Long
-        get() = when (this) {
-            is System -> id
-            is Merge -> cachedNumericId ?: com.rjnsdev.linklift.app.util.mergeJobToDownloadId(jobId)
-        }
-
     companion object {
-        fun fromLong(value: Long): DownloadId =
-            if (com.rjnsdev.linklift.app.util.isMergeJobDownloadId(value)) {
-                val matched = MergeJobStore.snapshot().values.firstOrNull {
-                    com.rjnsdev.linklift.app.util.mergeJobToDownloadId(it.id) == value
-                }
-                Merge(
-                    jobId = matched?.id ?: value.toString(),
-                    cachedNumericId = value,
-                )
-            } else {
-                System(value)
-            }
+        fun fromLong(value: Long): DownloadId = System(value)
 
         fun fromString(str: String): DownloadId {
             val longVal = str.toLongOrNull()
-            return when {
-                longVal != null && longVal > 0 -> System(longVal)
-                longVal != null && com.rjnsdev.linklift.app.util.isMergeJobDownloadId(longVal) -> fromLong(longVal)
-                else -> Merge(str)
-            }
+            return if (longVal != null && longVal > 0) System(longVal) else Merge(str)
         }
     }
 }
 
 data class DownloadEntry(
-    val id: Long,
+    val id: DownloadId,
     val title: String,
     val description: String,
     val mimeType: String?,
@@ -345,7 +326,39 @@ data class DownloadEntry(
     /** [DownloadManager.COLUMN_REASON] when state is [DownloadState.Failed]; otherwise null. */
     val dmFailureCode: Int? = null,
     val subfolder: String? = null,
-)
+) {
+    constructor(
+        id: Long,
+        title: String,
+        description: String,
+        mimeType: String?,
+        kind: MediaKind,
+        state: DownloadState,
+        progress: Float,
+        downloadedBytes: Long,
+        totalBytes: Long?,
+        localUri: String?,
+        sourceUrl: String?,
+        updatedAt: Long,
+        dmFailureCode: Int? = null,
+        subfolder: String? = null,
+    ) : this(
+        id = DownloadId.System(id),
+        title = title,
+        description = description,
+        mimeType = mimeType,
+        kind = kind,
+        state = state,
+        progress = progress,
+        downloadedBytes = downloadedBytes,
+        totalBytes = totalBytes,
+        localUri = localUri,
+        sourceUrl = sourceUrl,
+        updatedAt = updatedAt,
+        dmFailureCode = dmFailureCode,
+        subfolder = subfolder,
+    )
+}
 
 data class LinkBatchEntry(
     val sourceUrl: String,
@@ -402,6 +415,6 @@ data class LinkLiftUiState(
     val showYouTubeAuthPrompt: Boolean = false,
     val youTubeAuthPromptReason: String? = null,
     val isFromShare: Boolean = false,
-    val retryingDownloadIds: Set<Long> = emptySet(),
+    val retryingDownloadIds: Set<DownloadId> = emptySet(),
 )
 

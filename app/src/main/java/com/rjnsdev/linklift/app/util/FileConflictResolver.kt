@@ -33,7 +33,19 @@ object FileConflictResolver {
                 FileConflictResolution.Proceed(fileName)
             }
             FileConflictBehavior.Rename -> {
-                FileConflictResolution.Proceed(fileName)
+                val dotIndex = fileName.lastIndexOf('.')
+                val (baseName, extension) = if (dotIndex > 0) {
+                    fileName.substring(0, dotIndex) to fileName.substring(dotIndex)
+                } else {
+                    fileName to ""
+                }
+                var counter = 1
+                var candidateName = "$baseName ($counter)$extension"
+                while (findExistingMediaFile(context, candidateName, cleanSubfolder) != null && counter <= 1000) {
+                    counter++
+                    candidateName = "$baseName ($counter)$extension"
+                }
+                FileConflictResolution.Proceed(candidateName)
             }
         }
     }

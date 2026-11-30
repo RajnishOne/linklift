@@ -128,7 +128,8 @@ class MainActivity : ComponentActivity() {
         val targetScreen = intent.getStringExtra(EXTRA_TARGET_SCREEN)
         if (action == ACTION_VIEW_DOWNLOADS || targetScreen == AppScreen.Downloads.name) {
             val downloadId = if (intent.hasExtra(EXTRA_DOWNLOAD_ID)) {
-                intent.getLongExtra(EXTRA_DOWNLOAD_ID, -1L).takeIf { it != -1L }
+                intent.getStringExtra(EXTRA_DOWNLOAD_ID)?.let { DownloadId.fromString(it) }
+                    ?: intent.getLongExtra(EXTRA_DOWNLOAD_ID, -1L).takeIf { it != -1L }?.let { DownloadId.fromLong(it) }
             } else {
                 null
             }

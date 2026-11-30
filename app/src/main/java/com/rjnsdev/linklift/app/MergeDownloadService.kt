@@ -1,5 +1,8 @@
 package com.rjnsdev.linklift.app
 
+import com.rjnsdev.linklift.app.util.FileConflictResolver
+import com.rjnsdev.linklift.app.util.FileConflictResolution
+
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -100,6 +103,7 @@ class MergeDownloadService : Service() {
         const val EXTRA_DOWNLOAD_THUMBNAILS = "download_thumbnails"
         const val EXTRA_VIDEO_DESCRIPTION = "video_description"
         const val EXTRA_DOWNLOAD_DESCRIPTIONS = "download_descriptions"
+        const val EXTRA_REQUEST = "merge_request"
 
         private const val DOWNLOAD_MAX_ATTEMPTS = 4
         private const val DOWNLOAD_RETRY_BASE_MS = 1_000L
@@ -162,90 +166,10 @@ class MergeDownloadService : Service() {
             runningJobIds.add(request.jobId)
             val intent = Intent(nonNullContext, MergeDownloadService::class.java).apply {
                 action = ACTION_START_MERGE
+                putExtra(EXTRA_REQUEST, request)
                 putExtra(EXTRA_JOB_ID, request.jobId)
-                putExtra(EXTRA_SOURCE_URL, request.sourceUrl)
-                putExtra(EXTRA_TITLE, request.title)
-                putExtra(EXTRA_DESCRIPTION, request.description)
-                putExtra(EXTRA_OUTPUT_FILENAME, request.outputFileName)
-                putExtra(EXTRA_MIME_TYPE, request.mimeType)
-                putExtra(EXTRA_SUBFOLDER, sanitizeSubfolder(request.subfolder))
-                putExtra(EXTRA_VIDEO_URL, request.videoUrl)
-                putExtra(EXTRA_VIDEO_EXT, request.videoExt)
-                putExtra(EXTRA_VIDEO_SIZE, request.videoSize)
-                putExtra(EXTRA_VIDEO_HEADERS, headersToBundle(request.videoHeaders))
-                putExtra(EXTRA_AUDIO_URL, request.audioUrl)
-                putExtra(EXTRA_AUDIO_EXT, request.audioExt)
-                putExtra(EXTRA_AUDIO_SIZE, request.audioSize)
-                putExtra(EXTRA_AUDIO_HEADERS, headersToBundle(request.audioHeaders))
-                putExtra(EXTRA_IS_PRIORITY, request.isPriority)
-                putExtra(EXTRA_CONFLICT_BEHAVIOR, request.conflictBehavior)
-                putExtra(EXTRA_SUBTITLE_URL, request.subtitleUrl)
-                putExtra(EXTRA_SUBTITLE_EXT, request.subtitleExt)
-                putExtra(EXTRA_DOWNLOAD_SUBTITLES, request.downloadSubtitles)
-                putExtra(EXTRA_THUMBNAIL_URL, request.thumbnailUrl)
-                putExtra(EXTRA_DOWNLOAD_THUMBNAILS, request.downloadThumbnails)
-                putExtra(EXTRA_VIDEO_DESCRIPTION, request.videoDescription)
-                putExtra(EXTRA_DOWNLOAD_DESCRIPTIONS, request.downloadDescriptions)
             }
             startForegroundServiceInvoker(nonNullContext, intent)
-        }
-
-        fun enqueue(
-            context: Context? = null,
-            jobId: String,
-            sourceUrl: String,
-            title: String,
-            description: String,
-            outputFileName: String,
-            mimeType: String,
-            videoUrl: String,
-            videoExt: String,
-            videoHeaders: Map<String, String>,
-            videoSize: Long,
-            audioUrl: String,
-            audioExt: String,
-            audioHeaders: Map<String, String>,
-            audioSize: Long,
-            subfolder: String? = null,
-            isPriority: Boolean = false,
-            conflictBehavior: String? = null,
-            subtitleUrl: String? = null,
-            subtitleExt: String? = null,
-            downloadSubtitles: Boolean = false,
-            thumbnailUrl: String? = null,
-            downloadThumbnails: Boolean = false,
-            videoDescription: String? = null,
-            downloadDescriptions: Boolean = false,
-        ) {
-            enqueue(
-                context = context,
-                request = MergeDownloadRequest(
-                    jobId = jobId,
-                    sourceUrl = sourceUrl,
-                    title = title,
-                    description = description,
-                    outputFileName = outputFileName,
-                    mimeType = mimeType,
-                    videoUrl = videoUrl,
-                    videoExt = videoExt,
-                    videoHeaders = videoHeaders,
-                    videoSize = videoSize,
-                    audioUrl = audioUrl,
-                    audioExt = audioExt,
-                    audioHeaders = audioHeaders,
-                    audioSize = audioSize,
-                    subfolder = subfolder,
-                    isPriority = isPriority,
-                    conflictBehavior = conflictBehavior,
-                    subtitleUrl = subtitleUrl,
-                    subtitleExt = subtitleExt,
-                    downloadSubtitles = downloadSubtitles,
-                    thumbnailUrl = thumbnailUrl,
-                    downloadThumbnails = downloadThumbnails,
-                    videoDescription = videoDescription,
-                    downloadDescriptions = downloadDescriptions,
-                )
-            )
         }
 
         fun cancel(context: Context, jobId: String) {
@@ -374,33 +298,39 @@ class MergeDownloadService : Service() {
         runningJobIds.isNotEmpty() || synchronized(activeJobs) { activeJobs.isNotEmpty() }
 
     internal fun handleStart(intent: Intent) {
-        val jobId = intent.getStringExtra(EXTRA_JOB_ID)
-        val request = MergeDownloadRequest(
-            jobId = jobId ?: "unknown",
-            sourceUrl = intent.getStringExtra(EXTRA_SOURCE_URL).orEmpty(),
-            title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Merge download" },
-            description = intent.getStringExtra(EXTRA_DESCRIPTION).orEmpty(),
-            outputFileName = intent.getStringExtra(EXTRA_OUTPUT_FILENAME).orEmpty().ifBlank { "${jobId ?: "unknown"}.mp4" },
-            mimeType = intent.getStringExtra(EXTRA_MIME_TYPE).orEmpty().ifBlank { "video/mp4" },
-            videoUrl = intent.getStringExtra(EXTRA_VIDEO_URL).orEmpty(),
-            videoExt = intent.getStringExtra(EXTRA_VIDEO_EXT).orEmpty().ifBlank { "mp4" },
-            videoHeaders = bundleToHeaders(intent.getBundleExtra(EXTRA_VIDEO_HEADERS)),
-            videoSize = intent.getLongExtra(EXTRA_VIDEO_SIZE, 0L),
-            audioUrl = intent.getStringExtra(EXTRA_AUDIO_URL).orEmpty(),
-            audioExt = intent.getStringExtra(EXTRA_AUDIO_EXT).orEmpty().ifBlank { "m4a" },
-            audioHeaders = bundleToHeaders(intent.getBundleExtra(EXTRA_AUDIO_HEADERS)),
-            audioSize = intent.getLongExtra(EXTRA_AUDIO_SIZE, 0L),
-            subfolder = sanitizeSubfolder(intent.getStringExtra(EXTRA_SUBFOLDER)).takeIf { it.isNotBlank() },
-            isPriority = intent.getBooleanExtra(EXTRA_IS_PRIORITY, false),
-            conflictBehavior = intent.getStringExtra(EXTRA_CONFLICT_BEHAVIOR),
-            subtitleUrl = intent.getStringExtra(EXTRA_SUBTITLE_URL),
-            subtitleExt = intent.getStringExtra(EXTRA_SUBTITLE_EXT),
-            downloadSubtitles = intent.getBooleanExtra(EXTRA_DOWNLOAD_SUBTITLES, false),
-            thumbnailUrl = intent.getStringExtra(EXTRA_THUMBNAIL_URL),
-            downloadThumbnails = intent.getBooleanExtra(EXTRA_DOWNLOAD_THUMBNAILS, false),
-            videoDescription = intent.getStringExtra(EXTRA_VIDEO_DESCRIPTION),
-            downloadDescriptions = intent.getBooleanExtra(EXTRA_DOWNLOAD_DESCRIPTIONS, false),
-        )
+        val request = androidx.core.content.IntentCompat.getParcelableExtra(
+            intent,
+            EXTRA_REQUEST,
+            MergeDownloadRequest::class.java,
+        ) ?: run {
+            val jobId = intent.getStringExtra(EXTRA_JOB_ID)
+            MergeDownloadRequest(
+                jobId = jobId ?: "unknown",
+                sourceUrl = intent.getStringExtra(EXTRA_SOURCE_URL).orEmpty(),
+                title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Merge download" },
+                description = intent.getStringExtra(EXTRA_DESCRIPTION).orEmpty(),
+                outputFileName = intent.getStringExtra(EXTRA_OUTPUT_FILENAME).orEmpty().ifBlank { "${jobId ?: "unknown"}.mp4" },
+                mimeType = intent.getStringExtra(EXTRA_MIME_TYPE).orEmpty().ifBlank { "video/mp4" },
+                videoUrl = intent.getStringExtra(EXTRA_VIDEO_URL).orEmpty(),
+                videoExt = intent.getStringExtra(EXTRA_VIDEO_EXT).orEmpty().ifBlank { "mp4" },
+                videoHeaders = bundleToHeaders(intent.getBundleExtra(EXTRA_VIDEO_HEADERS)),
+                videoSize = intent.getLongExtra(EXTRA_VIDEO_SIZE, 0L),
+                audioUrl = intent.getStringExtra(EXTRA_AUDIO_URL).orEmpty(),
+                audioExt = intent.getStringExtra(EXTRA_AUDIO_EXT).orEmpty().ifBlank { "m4a" },
+                audioHeaders = bundleToHeaders(intent.getBundleExtra(EXTRA_AUDIO_HEADERS)),
+                audioSize = intent.getLongExtra(EXTRA_AUDIO_SIZE, 0L),
+                subfolder = sanitizeSubfolder(intent.getStringExtra(EXTRA_SUBFOLDER)).takeIf { it.isNotBlank() },
+                isPriority = intent.getBooleanExtra(EXTRA_IS_PRIORITY, false),
+                conflictBehavior = intent.getStringExtra(EXTRA_CONFLICT_BEHAVIOR),
+                subtitleUrl = intent.getStringExtra(EXTRA_SUBTITLE_URL),
+                subtitleExt = intent.getStringExtra(EXTRA_SUBTITLE_EXT),
+                downloadSubtitles = intent.getBooleanExtra(EXTRA_DOWNLOAD_SUBTITLES, false),
+                thumbnailUrl = intent.getStringExtra(EXTRA_THUMBNAIL_URL),
+                downloadThumbnails = intent.getBooleanExtra(EXTRA_DOWNLOAD_THUMBNAILS, false),
+                videoDescription = intent.getStringExtra(EXTRA_VIDEO_DESCRIPTION),
+                downloadDescriptions = intent.getBooleanExtra(EXTRA_DOWNLOAD_DESCRIPTIONS, false),
+            )
+        }
 
         processStartMerge(request)
     }
@@ -623,7 +553,7 @@ class MergeDownloadService : Service() {
         val jobId = request.jobId
         val videoExt = request.videoExt
         val audioExt = request.audioExt
-        val outputFileName = request.outputFileName
+        val outputFileName = (resolution as? FileConflictResolution.Proceed)?.fileName ?: request.outputFileName
         val mimeType = request.mimeType
         val videoUrl = request.videoUrl
         val audioUrl = request.audioUrl

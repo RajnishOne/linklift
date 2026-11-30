@@ -1,7 +1,11 @@
 package com.rjnsdev.linklift.app
 
-import com.rjnsdev.linklift.app.extractor.YouTubeMediaExtractor
-import com.rjnsdev.linklift.app.extractor.InstagramMediaExtractor
+import com.rjnsdev.linklift.app.extractor.YouTubeExtractor
+import com.rjnsdev.linklift.app.extractor.InstagramExtractor
+import com.rjnsdev.linklift.app.extractor.PythonMediaResolver
+import com.rjnsdev.linklift.app.extractor.ExtractedPageMedia
+import com.rjnsdev.linklift.app.util.FileConflictResolver
+import com.rjnsdev.linklift.app.util.FileConflictResolution
 
 import android.app.Application
 import android.app.DownloadManager
@@ -82,11 +86,14 @@ import com.rjnsdev.linklift.app.util.shouldRefreshUrlBeforeDownload
 import com.rjnsdev.linklift.app.util.stripPlaylistQuery
 import com.rjnsdev.linklift.app.util.toDownloadEntry
 
+private const val INSTAGRAM_WEB_APP_ID = "936619743392459"
+
 class LinkLiftViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val okHttpClient = OkHttpClient.Builder().followRedirects(true).followSslRedirects(true).build()
-    private val youTubeExtractor = YouTubeExtractor(appContext)
-    private val instagramExtractor = InstagramExtractor(appContext, okHttpClient, youTubeExtractor)
+    private val pythonMediaResolver = PythonMediaResolver(appContext)
+    private val youTubeExtractor = YouTubeExtractor(appContext, pythonMediaResolver)
+    private val instagramExtractor = InstagramExtractor(appContext, okHttpClient, pythonMediaResolver)
     private val downloadManager: DownloadManager? = runCatching {
         appContext.getSystemService(DownloadManager::class.java)
     }.getOrNull()
@@ -150,7 +157,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 .collect { jobs ->
                     _uiState.update { current ->
                         val merged = mergeDownloadsList(
-                            base = current.downloads.filter { it.id >= 0 },
+                            base = current.downloads.filter { it.id is DownloadId.System },
                             mergeJobs = jobs.values.toList(),
                             previous = current.downloads,
                         )
@@ -265,7 +272,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun handleNotificationNavigation(downloadId: Long? = null) {
+    fun handleNotificationNavigation(downloadId: DownloadId? = null) {
         openScreen(AppScreen.Downloads)
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { refreshDownloads() }
@@ -772,11 +779,17 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
 
+            val effectiveItem = if (resolution is FileConflictResolution.Proceed && resolution.fileName != resolved.fileName) {
+                resolved.copy(fileName = resolution.fileName)
+            } else {
+                resolved
+            }
+
             runCatching {
                 enqueuePreviewItems(
                     manager = manager,
                     sourceUrl = sourceUrl,
-                    items = listOf(resolved),
+                    items = listOf(effectiveItem),
                     formats = listOf(finalFormat),
                     subfolder = currentTarget,
                 )
@@ -848,6 +861,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
+        val effectiveOutputFileName = (resolution as? FileConflictResolution.Proceed)?.fileName ?: outputFileName
         val formatLabel = if (isMp3Requested) "MP3 audio" else format.label
         val videoUrl = if (format.isAudioOnly) "" else format.mediaUrl
         val audioUrl = audioFormat?.mediaUrl ?: (if (format.isAudioOnly) format.mediaUrl else "")
@@ -860,7 +874,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                     sourceUrl = sourceUrl,
                     title = item.title,
                     description = formatLabel,
-                    outputFileName = outputFileName,
+                    outputFileName = effectiveOutputFileName,
                     mimeType = outputMime,
                     videoUrl = "",
                     videoExt = format.ext,
@@ -896,7 +910,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 sourceUrl = sourceUrl,
                 title = item.title,
                 description = formatLabel,
-                outputFileName = outputFileName,
+                outputFileName = effectiveOutputFileName,
                 mimeType = outputMime,
                 videoUrl = videoUrl,
                 videoExt = format.ext,
@@ -1472,10 +1486,11 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 return@forEachIndexed
             }
 
+            val effectiveFileName = (resolution as? FileConflictResolution.Proceed)?.fileName ?: item.fileName
             val destinationSubpath = if (cleanSubfolder.isBlank()) {
-                "LinkLift/${item.fileName}"
+                "LinkLift/$effectiveFileName"
             } else {
-                "LinkLift/$cleanSubfolder/${item.fileName}"
+                "LinkLift/$cleanSubfolder/$effectiveFileName"
             }
             if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
                 runCatching {
@@ -1685,32 +1700,32 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
      * system DownloadManager downloads) or aborts the merge service worker
      * (for merge jobs) and clears the entry from the tracked list.
      */
-    private suspend fun removeDownloadEntrySilently(downloadId: Long) {
-        when (val id = DownloadId.fromLong(downloadId)) {
+    private suspend fun removeDownloadEntrySilently(downloadId: DownloadId) {
+        when (downloadId) {
             is DownloadId.Merge -> {
-                MergeDownloadService.cancel(appContext, id.jobId)
-                MergeJobStore.remove(appContext, setOf(id.jobId))
+                MergeDownloadService.cancel(appContext, downloadId.jobId)
+                MergeJobStore.remove(appContext, setOf(downloadId.jobId))
             }
             is DownloadId.System -> {
-                runCatching { downloadManager?.remove(id.id) }
+                runCatching { downloadManager?.remove(downloadId.id) }
                 appContext.linkLiftDataStore.edit { prefs ->
                     val currentIds = prefs[PreferenceKeys.downloadIds]?.toMutableSet() ?: mutableSetOf()
-                    currentIds.remove(id.id.toString())
+                    currentIds.remove(downloadId.id.toString())
                     prefs[PreferenceKeys.downloadIds] = currentIds
 
                     val sourceUrls = parseDownloadSourceMap(prefs[PreferenceKeys.downloadSourceUrls])
-                    sourceUrls.remove(id.id)
+                    sourceUrls.remove(downloadId.id)
                     prefs[PreferenceKeys.downloadSourceUrls] = serializeDownloadSourceMap(sourceUrls)
 
                     val subfolders = parseDownloadSourceMap(prefs[PreferenceKeys.downloadSubfolders])
-                    subfolders.remove(id.id)
+                    subfolders.remove(downloadId.id)
                     prefs[PreferenceKeys.downloadSubfolders] = serializeDownloadSourceMap(subfolders)
                 }
             }
         }
     }
 
-    fun cancelDownload(downloadId: Long) {
+    fun cancelDownload(downloadId: DownloadId) {
         viewModelScope.launch {
             removeDownloadEntrySilently(downloadId)
             refreshDownloads()
@@ -1766,7 +1781,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun retrySelectedDownloads(selectedIds: Set<Long>) {
+    fun retrySelectedDownloads(selectedIds: Set<DownloadId>) {
         val failed = _uiState.value.downloads.filter {
             it.id in selectedIds && it.state == DownloadState.Failed && !it.sourceUrl.isNullOrBlank()
         }
@@ -1791,12 +1806,12 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     private suspend fun retryDownloadInternal(download: DownloadEntry) {
         val sourceUrl = download.sourceUrl ?: return
         val resolvedSubfolder = download.subfolder?.takeIf { it.isNotBlank() }
-            ?: (when (val id = DownloadId.fromLong(download.id)) {
+            ?: (when (val id = download.id) {
                 is DownloadId.Merge -> MergeJobStore.snapshot()[id.jobId]?.subfolder
                 is DownloadId.System -> null
             })?.takeIf { it.isNotBlank() }
             ?: MergeJobStore.snapshot().values.firstOrNull { it.sourceUrl == sourceUrl }?.subfolder?.takeIf { it.isNotBlank() }
-            ?: readTrackedSubfolders()[download.id]?.takeIf { it.isNotBlank() }
+            ?: readTrackedSubfolders()[(download.id as? DownloadId.System)?.id]?.takeIf { it.isNotBlank() }
             ?: extractSubfolderFromUriString(download.localUri)
             ?: uiState.value.targetSubfolder.takeIf { it.isNotBlank() }
             ?: uiState.value.settings.downloadSubfolder
@@ -1940,17 +1955,16 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun deleteDownloads(downloadIds: Set<Long>, deleteFiles: Boolean = true) {
+    fun deleteDownloads(downloadIds: Set<DownloadId>, deleteFiles: Boolean = true) {
         if (downloadIds.isEmpty()) return
         val currentDownloads = _uiState.value.downloads.associateBy { it.id }
-        val mappedIds = downloadIds.map { DownloadId.fromLong(it) }
-        val mergeJobIds = mappedIds.filterIsInstance<DownloadId.Merge>().map { it.jobId }.toSet()
-        val systemIds = mappedIds.filterIsInstance<DownloadId.System>().map { it.id }.toSet()
+        val mergeJobIds = downloadIds.filterIsInstance<DownloadId.Merge>().map { it.jobId }.toSet()
+        val systemIds = downloadIds.filterIsInstance<DownloadId.System>().map { it.id }.toSet()
         viewModelScope.launch(Dispatchers.IO) {
             if (systemIds.isNotEmpty()) {
                 if (deleteFiles) {
                     systemIds.forEach { id ->
-                        val entry = currentDownloads[id]
+                        val entry = currentDownloads[DownloadId.System(id)]
                         val (rawLocalUri, mediaProviderUri) = runCatching {
                             val q = DownloadManager.Query().setFilterById(id)
                             downloadManager?.query(q)?.use { cursor ->
@@ -2000,7 +2014,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 if (toRemove.isNotEmpty()) {
                     if (deleteFiles) {
                         toRemove.values.forEach { jobRecord ->
-                            val entry = currentDownloads[mergeJobToDownloadId(jobRecord.id)]
+                            val entry = currentDownloads[DownloadId.Merge(jobRecord.id)]
                             val uriToDelete = jobRecord.resultUri ?: entry?.localUri
                             var deleted = false
                             if (!uriToDelete.isNullOrBlank()) {
@@ -2036,7 +2050,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun removeTrackedDownloads(downloadIds: Set<Long>) {
+    fun removeTrackedDownloads(downloadIds: Set<DownloadId>) {
         deleteDownloads(downloadIds, deleteFiles = false)
     }
 
@@ -2679,7 +2693,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             ?: extractSubfolderFromUriString(localUri)
 
         return DownloadEntry(
-            id = id,
+            id = DownloadId.System(id),
             title = title.ifBlank { "Download $id" },
             description = if (description.isBlank()) downloadStatusDescription(status, reason, effectiveSubfolder) else description,
             mimeType = mimeType,
