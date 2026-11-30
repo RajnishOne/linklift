@@ -1,5 +1,7 @@
 package com.rjnsdev.linklift.app
 
+import com.rjnsdev.linklift.app.extractor.YouTubeMediaExtractor
+import com.rjnsdev.linklift.app.extractor.InstagramMediaExtractor
 
 import android.app.Application
 import android.app.DownloadManager
@@ -80,21 +82,11 @@ import com.rjnsdev.linklift.app.util.shouldRefreshUrlBeforeDownload
 import com.rjnsdev.linklift.app.util.stripPlaylistQuery
 import com.rjnsdev.linklift.app.util.toDownloadEntry
 
-private const val instagramWebAppId = "936619743392459"
-private const val instagramReelGraphQlDocId = "24368985919464652"
-
-private data class ExtractedPageMedia(
-    val mediaUrl: String,
-    val mimeType: String?,
-    val kind: MediaKind,
-    val title: String?,
-    val description: String,
-    val platformLabel: String,
-)
-
 class LinkLiftViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val okHttpClient = OkHttpClient.Builder().followRedirects(true).followSslRedirects(true).build()
+    private val youTubeExtractor = YouTubeExtractor(appContext)
+    private val instagramExtractor = InstagramExtractor(appContext, okHttpClient, youTubeExtractor)
     private val downloadManager: DownloadManager? = runCatching {
         appContext.getSystemService(DownloadManager::class.java)
     }.getOrNull()
@@ -765,30 +757,19 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 return@launch
             }
 
-            val cleanSubfolder = MergeDownloadService.sanitizeSubfolder(currentTarget)
             val conflictPolicy = uiState.value.settings.fileConflictBehavior
-            val existingUri = findExistingMediaFile(appContext, resolved.fileName, cleanSubfolder)
-            if (existingUri != null) {
-                when (conflictPolicy) {
-                    FileConflictBehavior.Skip -> {
-                        showToast("Skipped ${resolved.fileName} (already exists)")
-                        _uiState.update {
-                            it.copy(
-                                currentScreen = AppScreen.Downloads,
-                                message = "Skipped: ${resolved.fileName} already exists in $downloadLoc",
-                                targetSubfolder = it.settings.downloadSubfolder,
-                                isFromShare = false,
-                            )
-                        }
-                        return@launch
-                    }
-                    FileConflictBehavior.Overwrite -> {
-                        deleteDownloadedPhysicalFile(appContext, existingUri.toString())
-                    }
-                    FileConflictBehavior.Rename -> {
-                        // Let DownloadManager append (1)
-                    }
+            val resolution = FileConflictResolver.resolve(appContext, resolved.fileName, currentTarget, conflictPolicy)
+            if (resolution is FileConflictResolution.Skip) {
+                showToast(resolution.message)
+                _uiState.update {
+                    it.copy(
+                        currentScreen = AppScreen.Downloads,
+                        message = "Skipped: ${resolved.fileName} already exists in $downloadLoc",
+                        targetSubfolder = it.settings.downloadSubfolder,
+                        isFromShare = false,
+                    )
                 }
+                return@launch
             }
 
             runCatching {
@@ -853,28 +834,18 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val downloadLoc = defaultDownloadLocation(effectiveSubfolder)
 
         val conflictPolicy = uiState.value.settings.fileConflictBehavior
-        val existingUri = findExistingMediaFile(appContext, outputFileName, effectiveSubfolder)
-        if (existingUri != null) {
-            when (conflictPolicy) {
-                FileConflictBehavior.Skip -> {
-                    showToast("Skipped $outputFileName (already exists)")
-                    _uiState.update {
-                        it.copy(
-                            currentScreen = AppScreen.Downloads,
-                            message = "Skipped: $outputFileName already exists in $downloadLoc",
-                            targetSubfolder = it.settings.downloadSubfolder,
-                            isFromShare = false,
-                        )
-                    }
-                    return
-                }
-                FileConflictBehavior.Overwrite -> {
-                    deleteDownloadedPhysicalFile(appContext, existingUri.toString())
-                }
-                FileConflictBehavior.Rename -> {
-                    // Let MediaStore / download service append (1)
-                }
+        val resolution = FileConflictResolver.resolve(appContext, outputFileName, effectiveSubfolder, conflictPolicy)
+        if (resolution is FileConflictResolution.Skip) {
+            showToast(resolution.message)
+            _uiState.update {
+                it.copy(
+                    currentScreen = AppScreen.Downloads,
+                    message = "Skipped: $outputFileName already exists in $downloadLoc",
+                    targetSubfolder = it.settings.downloadSubfolder,
+                    isFromShare = false,
+                )
             }
+            return
         }
 
         val formatLabel = if (isMp3Requested) "MP3 audio" else format.label
@@ -884,26 +855,28 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         if (!hasPlayableMediaUrls(format)) {
             MergeDownloadService.enqueue(
                 context = appContext,
-                jobId = jobId,
-                sourceUrl = sourceUrl,
-                title = item.title,
-                description = formatLabel,
-                outputFileName = outputFileName,
-                mimeType = outputMime,
-                videoUrl = "",
-                videoExt = format.ext,
-                videoHeaders = format.httpHeaders,
-                videoSize = 0L,
-                audioUrl = "",
-                audioExt = "",
-                audioHeaders = emptyMap(),
-                audioSize = 0L,
-                subfolder = effectiveSubfolder,
-                isPriority = isPriority,
-                conflictBehavior = uiState.value.settings.fileConflictBehavior.storageKey,
-                subtitleUrl = item.subtitleUrl ?: format.subtitleUrl,
-                subtitleExt = item.subtitleExt ?: format.subtitleExt,
-                downloadSubtitles = uiState.value.settings.downloadSubtitles,
+                request = MergeDownloadRequest(
+                    jobId = jobId,
+                    sourceUrl = sourceUrl,
+                    title = item.title,
+                    description = formatLabel,
+                    outputFileName = outputFileName,
+                    mimeType = outputMime,
+                    videoUrl = "",
+                    videoExt = format.ext,
+                    videoHeaders = format.httpHeaders,
+                    videoSize = 0L,
+                    audioUrl = "",
+                    audioExt = "",
+                    audioHeaders = emptyMap(),
+                    audioSize = 0L,
+                    subfolder = effectiveSubfolder,
+                    isPriority = isPriority,
+                    conflictBehavior = uiState.value.settings.fileConflictBehavior.storageKey,
+                    subtitleUrl = item.subtitleUrl ?: format.subtitleUrl,
+                    subtitleExt = item.subtitleExt ?: format.subtitleExt,
+                    downloadSubtitles = uiState.value.settings.downloadSubtitles,
+                ),
             )
             _uiState.update {
                 it.copy(
@@ -918,33 +891,35 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
         MergeDownloadService.enqueue(
             context = appContext,
-            jobId = jobId,
-            sourceUrl = sourceUrl,
-            title = item.title,
-            description = formatLabel,
-            outputFileName = outputFileName,
-            mimeType = outputMime,
-            videoUrl = videoUrl,
-            videoExt = format.ext,
-            videoHeaders = format.httpHeaders,
-            videoSize = if (format.isAudioOnly) 0L else (format.fileSizeBytes?.let {
-                val audioSize = audioFormat?.fileSizeBytes ?: 0L
-                if (audioSize > 0L && it > audioSize) it - audioSize else it
-            } ?: 0L),
-            audioUrl = audioUrl,
-            audioExt = audioFormat?.ext ?: (if (format.isAudioOnly) format.ext else ""),
-            audioHeaders = audioFormat?.httpHeaders ?: (if (format.isAudioOnly) format.httpHeaders else emptyMap()),
-            audioSize = audioFormat?.fileSizeBytes ?: (if (format.isAudioOnly) (format.fileSizeBytes ?: 0L) else 0L),
-            subfolder = effectiveSubfolder,
-            isPriority = isPriority,
-            conflictBehavior = uiState.value.settings.fileConflictBehavior.storageKey,
-            subtitleUrl = item.subtitleUrl ?: format.subtitleUrl,
-            subtitleExt = item.subtitleExt ?: format.subtitleExt,
-            downloadSubtitles = uiState.value.settings.downloadSubtitles,
-            thumbnailUrl = item.thumbnailUrl,
-            downloadThumbnails = uiState.value.settings.downloadThumbnails,
-            videoDescription = item.description,
-            downloadDescriptions = uiState.value.settings.downloadDescriptions,
+            request = MergeDownloadRequest(
+                jobId = jobId,
+                sourceUrl = sourceUrl,
+                title = item.title,
+                description = formatLabel,
+                outputFileName = outputFileName,
+                mimeType = outputMime,
+                videoUrl = videoUrl,
+                videoExt = format.ext,
+                videoHeaders = format.httpHeaders,
+                videoSize = if (format.isAudioOnly) 0L else (format.fileSizeBytes?.let {
+                    val audioSize = audioFormat?.fileSizeBytes ?: 0L
+                    if (audioSize > 0L && it > audioSize) it - audioSize else it
+                } ?: 0L),
+                audioUrl = audioUrl,
+                audioExt = audioFormat?.ext ?: (if (format.isAudioOnly) format.ext else ""),
+                audioHeaders = audioFormat?.httpHeaders ?: (if (format.isAudioOnly) format.httpHeaders else emptyMap()),
+                audioSize = audioFormat?.fileSizeBytes ?: (if (format.isAudioOnly) (format.fileSizeBytes ?: 0L) else 0L),
+                subfolder = effectiveSubfolder,
+                isPriority = isPriority,
+                conflictBehavior = uiState.value.settings.fileConflictBehavior.storageKey,
+                subtitleUrl = item.subtitleUrl ?: format.subtitleUrl,
+                subtitleExt = item.subtitleExt ?: format.subtitleExt,
+                downloadSubtitles = uiState.value.settings.downloadSubtitles,
+                thumbnailUrl = item.thumbnailUrl,
+                downloadThumbnails = uiState.value.settings.downloadThumbnails,
+                videoDescription = item.description,
+                downloadDescriptions = uiState.value.settings.downloadDescriptions,
+            ),
         )
 
         val actionLabel = if (isMp3Requested && !format.ext.equals("mp3", ignoreCase = true)) {
@@ -1358,21 +1333,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                         } else if (ext == "webm") "video/webm" else "video/mp4"
 
                         val outputFileName = buildSafeFileName(rawTitle, ext, primary.resolvedUrl, mime)
-                        val existingResolvedUri = findExistingMediaFile(appContext, outputFileName, batchFolder)
-
-                        if (existingResolvedUri != null) {
-                            when (conflictPolicy) {
-                                FileConflictBehavior.Skip -> {
-                                    skipped++
-                                    return@let true // Treated as handled without enqueuing
-                                }
-                                FileConflictBehavior.Overwrite -> {
-                                    deleteDownloadedPhysicalFile(appContext, existingResolvedUri.toString())
-                                }
-                                FileConflictBehavior.Rename -> {
-                                    // Default behavior: MediaStore will append (1)
-                                }
-                            }
+                        val resolution = FileConflictResolver.resolve(appContext, outputFileName, batchFolder, conflictPolicy)
+                        if (resolution is FileConflictResolution.Skip) {
+                            skipped++
+                            return@let true // Treated as handled without enqueuing
                         }
 
                         val useMergeService = chosen != null && shouldDownloadWithMergeService(
@@ -1454,68 +1418,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun inspectAsPlaylist(rawUrl: String): LinkBatch? {
-        if (!URLUtil.isNetworkUrl(rawUrl)) return null
-        return runCatching {
-            ensurePythonStarted()
-            val python = Python.getInstance()
-            val module = python.getModule("generic_media_resolver")
-            val cookiePath = CookieHelper.getCookieFilePath(appContext)
-            val limit = uiState.value.settings.playlistItemLimit.limit
-            val payload = module.callAttr("resolve_playlist", rawUrl, cookiePath, limit).toString()
-            buildPlaylistBatchFromPayload(rawUrl, payload)
-        }.getOrNull()
-    }
-
-    private fun buildPlaylistBatchFromPayload(rawUrl: String, payload: String): LinkBatch? {
-        val json = JSONObject(payload)
-        if (!json.optBoolean("is_playlist", false)) return null
-
-        val rawEntries = json.optJSONArray("entries") ?: return null
-        if (rawEntries.length() == 0) return null
-
-        val entries = buildList {
-            for (i in 0 until rawEntries.length()) {
-                val obj = rawEntries.optJSONObject(i) ?: continue
-                val rawEntryUrl = obj.optString("source_url").takeIf { it.isNotBlank() } ?: continue
-                val entryUrl = normalizeBatchEntryUrl(rawEntryUrl)
-                val title = obj.optString("title").takeIf { it.isNotBlank() } ?: shortenUrlForDisplay(entryUrl)
-                val durationMs = obj.opt("duration_ms").let { value ->
-                    when (value) {
-                        is Number -> value.toLong().takeIf { it > 0L }
-                        is String -> value.toLongOrNull()?.takeIf { it > 0L }
-                        else -> null
-                    }
-                }
-                val uploader = obj.optString("uploader").orEmpty()
-                add(
-                    LinkBatchEntry(
-                        sourceUrl = entryUrl,
-                        title = title,
-                        uploader = uploader,
-                        host = normalizedHost(entryUrl),
-                        durationMs = durationMs,
-                    )
-                )
-            }
-        }
-        if (entries.isEmpty()) return null
-
-        val platformLabel = platformLabelFromResolver(json.optString("platform"))
-        val totalCount = json.optInt("total_count", entries.size).coerceAtLeast(entries.size)
-        val returnedCount = entries.size
-        val truncated = json.optBoolean("truncated", totalCount > returnedCount)
-
-        return LinkBatch(
-            source = BatchSource.Playlist,
-            sourceUrl = rawUrl,
-            label = if (platformLabel.isBlank()) "Playlist" else "$platformLabel playlist",
-            title = json.optString("title").ifBlank { "Playlist" },
-            uploader = json.optString("uploader").orEmpty(),
-            entries = entries,
-            totalCount = totalCount,
-            returnedCount = returnedCount,
-            isTruncated = truncated,
-        )
+        val limit = uiState.value.settings.playlistItemLimit.limit
+        return youTubeExtractor.resolvePlaylist(rawUrl, limit)
     }
 
     private fun resolveItemForDownload(
@@ -1562,14 +1466,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         )
         items.forEachIndexed { index, item ->
             val conflictPolicy = uiState.value.settings.fileConflictBehavior
-            val existingUri = findExistingMediaFile(appContext, item.fileName, cleanSubfolder)
-            if (existingUri != null) {
-                if (conflictPolicy == FileConflictBehavior.Skip) {
-                    showToast("Skipped ${item.title} (already exists)")
-                    return@forEachIndexed
-                } else if (conflictPolicy == FileConflictBehavior.Overwrite) {
-                    deleteDownloadedPhysicalFile(appContext, existingUri.toString())
-                }
+            val resolution = FileConflictResolver.resolve(appContext, item.fileName, cleanSubfolder, conflictPolicy)
+            if (resolution is FileConflictResolution.Skip) {
+                showToast("Skipped ${item.title} (already exists)")
+                return@forEachIndexed
             }
 
             val destinationSubpath = if (cleanSubfolder.isBlank()) {
@@ -1786,27 +1686,26 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
      * (for merge jobs) and clears the entry from the tracked list.
      */
     private suspend fun removeDownloadEntrySilently(downloadId: Long) {
-        if (isMergeJobDownloadId(downloadId)) {
-            val mergeJob = MergeJobStore.snapshot().values
-                .firstOrNull { mergeJobToDownloadId(it.id) == downloadId }
-            if (mergeJob != null) {
-                MergeDownloadService.cancel(appContext, mergeJob.id)
-                MergeJobStore.remove(appContext, setOf(mergeJob.id))
+        when (val id = DownloadId.fromLong(downloadId)) {
+            is DownloadId.Merge -> {
+                MergeDownloadService.cancel(appContext, id.jobId)
+                MergeJobStore.remove(appContext, setOf(id.jobId))
             }
-        } else {
-            runCatching { downloadManager?.remove(downloadId) }
-            appContext.linkLiftDataStore.edit { prefs ->
-                val currentIds = prefs[PreferenceKeys.downloadIds]?.toMutableSet() ?: mutableSetOf()
-                currentIds.remove(downloadId.toString())
-                prefs[PreferenceKeys.downloadIds] = currentIds
+            is DownloadId.System -> {
+                runCatching { downloadManager?.remove(id.id) }
+                appContext.linkLiftDataStore.edit { prefs ->
+                    val currentIds = prefs[PreferenceKeys.downloadIds]?.toMutableSet() ?: mutableSetOf()
+                    currentIds.remove(id.id.toString())
+                    prefs[PreferenceKeys.downloadIds] = currentIds
 
-                val sourceUrls = parseDownloadSourceMap(prefs[PreferenceKeys.downloadSourceUrls])
-                sourceUrls.remove(downloadId)
-                prefs[PreferenceKeys.downloadSourceUrls] = serializeDownloadSourceMap(sourceUrls)
+                    val sourceUrls = parseDownloadSourceMap(prefs[PreferenceKeys.downloadSourceUrls])
+                    sourceUrls.remove(id.id)
+                    prefs[PreferenceKeys.downloadSourceUrls] = serializeDownloadSourceMap(sourceUrls)
 
-                val subfolders = parseDownloadSourceMap(prefs[PreferenceKeys.downloadSubfolders])
-                subfolders.remove(downloadId)
-                prefs[PreferenceKeys.downloadSubfolders] = serializeDownloadSourceMap(subfolders)
+                    val subfolders = parseDownloadSourceMap(prefs[PreferenceKeys.downloadSubfolders])
+                    subfolders.remove(id.id)
+                    prefs[PreferenceKeys.downloadSubfolders] = serializeDownloadSourceMap(subfolders)
+                }
             }
         }
     }
@@ -1892,9 +1791,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     private suspend fun retryDownloadInternal(download: DownloadEntry) {
         val sourceUrl = download.sourceUrl ?: return
         val resolvedSubfolder = download.subfolder?.takeIf { it.isNotBlank() }
-            ?: (if (isMergeJobDownloadId(download.id)) {
-                MergeJobStore.snapshot().values.firstOrNull { mergeJobToDownloadId(it.id) == download.id }?.subfolder
-            } else null)?.takeIf { it.isNotBlank() }
+            ?: (when (val id = DownloadId.fromLong(download.id)) {
+                is DownloadId.Merge -> MergeJobStore.snapshot()[id.jobId]?.subfolder
+                is DownloadId.System -> null
+            })?.takeIf { it.isNotBlank() }
             ?: MergeJobStore.snapshot().values.firstOrNull { it.sourceUrl == sourceUrl }?.subfolder?.takeIf { it.isNotBlank() }
             ?: readTrackedSubfolders()[download.id]?.takeIf { it.isNotBlank() }
             ?: extractSubfolderFromUriString(download.localUri)
@@ -2043,12 +1943,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     fun deleteDownloads(downloadIds: Set<Long>, deleteFiles: Boolean = true) {
         if (downloadIds.isEmpty()) return
         val currentDownloads = _uiState.value.downloads.associateBy { it.id }
-        val (mergeIds, systemIds) = downloadIds.partition { isMergeJobDownloadId(it) }
+        val mappedIds = downloadIds.map { DownloadId.fromLong(it) }
+        val mergeJobIds = mappedIds.filterIsInstance<DownloadId.Merge>().map { it.jobId }.toSet()
+        val systemIds = mappedIds.filterIsInstance<DownloadId.System>().map { it.id }.toSet()
         viewModelScope.launch(Dispatchers.IO) {
             if (systemIds.isNotEmpty()) {
-                val systemSet = systemIds.toSet()
                 if (deleteFiles) {
-                    systemSet.forEach { id ->
+                    systemIds.forEach { id ->
                         val entry = currentDownloads[id]
                         val (rawLocalUri, mediaProviderUri) = runCatching {
                             val q = DownloadManager.Query().setFilterById(id)
@@ -2081,23 +1982,21 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 }
                 appContext.linkLiftDataStore.edit { prefs ->
                     val currentIds = prefs[PreferenceKeys.downloadIds]?.toMutableSet() ?: mutableSetOf()
-                    currentIds.removeAll(systemSet.map(Long::toString).toSet())
+                    currentIds.removeAll(systemIds.map(Long::toString).toSet())
                     prefs[PreferenceKeys.downloadIds] = currentIds
 
                     val sourceUrls = parseDownloadSourceMap(prefs[PreferenceKeys.downloadSourceUrls])
-                    systemSet.forEach(sourceUrls::remove)
+                    systemIds.forEach { id -> sourceUrls.remove(id) }
                     prefs[PreferenceKeys.downloadSourceUrls] = serializeDownloadSourceMap(sourceUrls)
 
                     val subfolders = parseDownloadSourceMap(prefs[PreferenceKeys.downloadSubfolders])
-                    systemSet.forEach(subfolders::remove)
+                    systemIds.forEach { id -> subfolders.remove(id) }
                     prefs[PreferenceKeys.downloadSubfolders] = serializeDownloadSourceMap(subfolders)
                 }
             }
-            if (mergeIds.isNotEmpty()) {
-                val mergeIdSet = mergeIds.toSet()
+            if (mergeJobIds.isNotEmpty()) {
                 val snapshot = MergeJobStore.snapshot()
-                val toRemove = snapshot
-                    .filterValues { mergeJobToDownloadId(it.id) in mergeIdSet }
+                val toRemove = snapshot.filterKeys { it in mergeJobIds }
                 if (toRemove.isNotEmpty()) {
                     if (deleteFiles) {
                         toRemove.values.forEach { jobRecord ->
@@ -2228,15 +2127,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     }
 
     private suspend fun inspectInstagramLink(url: String): MediaPreview {
-        inspectInstagramWithInstaloader(url)?.let { return it }
-
-        runCatching { inspectMediaUrl(url) }.getOrNull()?.let { return it }
-
-        return runCatching { invokePythonResolver(url) }
-            .getOrNull()
-            ?: throw IllegalArgumentException(
-                "Couldn't read this Instagram link. Try another public post or reel link."
-            )
+        return instagramExtractor.inspectInstagramLink(url) { inspectMediaUrl(it) }
     }
 
     private suspend fun resolveWithPythonOrFallback(url: String): MediaPreview {
@@ -2244,79 +2135,15 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         if (!pythonHandled) {
             return inspectMediaUrl(url)
         }
-
-        // For platforms that go through yt-dlp (TikTok, etc.) the
-        // HTML scraping fallback can only ever produce a broken preview.
-        // Surface yt-dlp's actual error instead so the user sees
-        // something actionable like "Sign in to confirm you're not a bot."
-        return runCatching { invokePythonResolver(url) }
-            .getOrElse { error ->
-                val message = error.message?.takeIf { it.isNotBlank() }
-                    ?: "yt-dlp couldn't read this link."
-                throw IllegalArgumentException(yt_dlpFailureMessage(url, message))
-            }
-            ?: throw IllegalArgumentException(
-                "yt-dlp returned no playable streams for this link. The video may be private, age-restricted, or region-locked."
-            )
+        return youTubeExtractor.resolveWithPythonOrFallback(url) { inspectMediaUrl(it) }
     }
 
     private fun invokePythonResolver(url: String): MediaPreview? {
-        ensurePythonStarted()
-        val python = Python.getInstance()
-        val module = python.getModule("generic_media_resolver")
-        val cookiePath = CookieHelper.getCookieFilePath(appContext)
-        val payload = module.callAttr("resolve_url", url, cookiePath).toString()
-        return buildPreviewFromPythonPayload(
-            sourceUrl = url,
-            payload = payload,
-            defaultDescription = "Resolved with yt-dlp from a public media link",
-        )
-    }
-
-    @Suppress("FunctionName")
-    private fun yt_dlpFailureMessage(url: String, message: String): String {
-        var text = message.trim()
-        for (prefix in listOf("java.lang.IllegalArgumentException:", "IllegalArgumentException:", "ValueError:", "Exception:")) {
-            if (text.startsWith(prefix, ignoreCase = true)) {
-                text = text.substring(prefix.length).trim()
-            }
-        }
-        val cleaned = text.trimEnd('.').take(160)
-        val isYt = isYouTubeUrl(url)
-        val hasCookies = CookieHelper.hasValidCookies(appContext)
-        if (isYt && !hasCookies && (
-            cleaned.contains("bot", ignoreCase = true) ||
-            cleaned.contains("Sign in", ignoreCase = true) ||
-            cleaned.contains("Forbidden", ignoreCase = true) ||
-            cleaned.contains("403", ignoreCase = true) ||
-            cleaned.contains("reloaded", ignoreCase = true) ||
-            cleaned.contains("format is not available", ignoreCase = true)
-        )) {
-            return "YouTube bot protection blocked extraction. Sign in or import cookies in Settings to download."
-        }
-        return "This link could not be processed: $cleaned. Try another link or update the app."
-    }
-
-    private fun inspectInstagramWithInstaloader(url: String): MediaPreview? {
-        val shortcode = instagramShortcode(url) ?: return null
-        return runCatching {
-            ensurePythonStarted()
-            val python = Python.getInstance()
-            val module = python.getModule("instagram_resolver")
-            val payload = module.callAttr("resolve_instagram_shortcode", shortcode).toString()
-            buildPreviewFromPythonPayload(
-                sourceUrl = url,
-                payload = payload,
-                defaultDescription = instagramDescription(url),
-                hostLabelOverride = "Instagram",
-            )
-        }.getOrNull()
+        return youTubeExtractor.invokePythonResolver(url)
     }
 
     private fun ensurePythonStarted() {
-        if (!Python.isStarted()) {
-            Python.start(AndroidPlatform(appContext))
-        }
+        youTubeExtractor.ensurePythonStarted()
     }
 
     private suspend fun inspectHtmlPage(
@@ -2336,8 +2163,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             }
 
             val initialExtracted = extractMediaFromHtml(finalPageUrl, html)
-            val extracted = if (isInstagramReelUrl(finalPageUrl) && initialExtracted?.kind != MediaKind.Video) {
-                extractInstagramReelWithFallbacks(finalPageUrl, html)
+            val extracted = if (instagramExtractor.isInstagramReelUrl(finalPageUrl) && initialExtracted?.kind != MediaKind.Video) {
+                instagramExtractor.extractInstagramReelWithFallbacks(finalPageUrl, html)
                     ?: initialExtracted?.takeIf { it.kind == MediaKind.Video }
             } else {
                 initialExtracted
@@ -2363,301 +2190,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                     explicitKind = extracted.kind,
                     titleHint = extracted.title,
                     descriptionHint = extracted.description,
-                    hostLabel = extracted.platformLabel,
+                    hostLabel = extracted.platformLabel.orEmpty(),
                     isDirectLink = false,
                 )
             }
-        }
-    }
-
-    private fun buildPreviewFromExtractedMedia(
-        sourceUrl: String,
-        extracted: ExtractedPageMedia,
-    ): MediaPreview {
-        val mediaResponse = fetchHeaders(extracted.mediaUrl)
-        mediaResponse.use { mediaResult ->
-            val finalMediaUrl = mediaResult.request.url.toString()
-            val mediaMimeType = mediaResult.header("Content-Type")?.substringBefore(";")
-                .orEmpty()
-                .ifBlank { extracted.mimeType.orEmpty() }
-            val sizeFromHeader = mediaResult.header("Content-Length")?.toLongOrNull()
-                ?.takeIf { it > 0L }
-
-            return buildMediaPreview(
-                sourceUrl = sourceUrl,
-                resolvedUrl = finalMediaUrl,
-                mimeType = mediaMimeType,
-                fileSizeBytes = sizeFromHeader,
-                explicitKind = extracted.kind,
-                titleHint = extracted.title,
-                descriptionHint = extracted.description,
-                hostLabel = extracted.platformLabel,
-                isDirectLink = false,
-            )
-        }
-    }
-
-    private fun buildPreviewFromPythonPayload(
-        sourceUrl: String,
-        payload: String,
-        defaultDescription: String,
-        hostLabelOverride: String? = null,
-    ): MediaPreview? {
-        val json = JSONObject(payload)
-        val platformLabel = hostLabelOverride ?: platformLabelFromResolver(json.optString("platform"))
-        val items = extractPreviewItemsFromPythonJson(
-            sourceUrl = sourceUrl,
-            json = json,
-            platformLabel = platformLabel,
-            defaultDescription = defaultDescription,
-        )
-        if (items.isEmpty()) return null
-        val normalizedItems = if (items.size > 1) {
-            items.mapIndexed { index, item ->
-                item.copy(fileName = multiItemFileName(item.fileName, index))
-            }
-        } else {
-            items
-        }
-
-        return buildMediaPreviewFromItems(
-            sourceUrl = sourceUrl,
-            hostLabel = platformLabel,
-            isDirectLink = false,
-            items = normalizedItems,
-            titleHint = json.optString("title").ifBlank { normalizedItems.first().title },
-            descriptionHint = json.optString("description").ifBlank {
-                if (normalizedItems.size > 1) {
-                    "$defaultDescription • ${normalizedItems.size} items found"
-                } else {
-                    defaultDescription
-                }
-            },
-        )
-    }
-
-    private fun extractPreviewItemsFromPythonJson(
-        sourceUrl: String,
-        json: JSONObject,
-        platformLabel: String,
-        defaultDescription: String,
-    ): List<PreviewMediaItem> {
-        val rawItems = json.optJSONArray("items")
-        val items = mutableListOf<PreviewMediaItem>()
-
-        if (rawItems != null && rawItems.length() > 0) {
-            for (index in 0 until rawItems.length()) {
-                val rawItem = rawItems.optJSONObject(index) ?: continue
-                val item = previewItemFromJson(
-                    sourceUrl = sourceUrl,
-                    platformLabel = platformLabel,
-                    json = rawItem,
-                    fallbackTitle = json.optString("title").ifBlank { null },
-                    fallbackDescription = rawItem.optString("description").ifBlank {
-                        "${json.optString("description").ifBlank { defaultDescription }} • Item ${index + 1}"
-                    },
-                )
-                if (item != null) items += item
-            }
-        }
-
-        if (items.isNotEmpty()) return items
-
-        previewItemFromJson(
-            sourceUrl = sourceUrl,
-            platformLabel = platformLabel,
-            json = json,
-            fallbackTitle = json.optString("title").ifBlank { null },
-            fallbackDescription = json.optString("description").ifBlank { defaultDescription },
-        )?.let { items += it }
-
-        return items
-    }
-
-    private fun previewItemFromJson(
-        sourceUrl: String,
-        platformLabel: String,
-        json: JSONObject,
-        fallbackTitle: String?,
-        fallbackDescription: String,
-    ): PreviewMediaItem? {
-        val parsedFormats = parseMediaFormats(json.optJSONArray("formats"))
-        if (parsedFormats.isNotEmpty()) {
-            return previewItemFromFormatsPayload(
-                json = json,
-                formats = parsedFormats,
-                fallbackTitle = fallbackTitle,
-                fallbackDescription = fallbackDescription,
-            )
-        }
-
-        val kind = when (json.optString("kind").lowercase(Locale.ROOT)) {
-            "video" -> MediaKind.Video
-            "image" -> MediaKind.Image
-            "audio" -> MediaKind.Audio
-            else -> MediaKind.Unknown
-        }
-        val extracted = buildExtractedPageMedia(
-            pageUrl = sourceUrl,
-            rawMediaUrl = json.optString("media_url"),
-            mimeType = json.optString("mime_type").ifBlank { null },
-            kindHint = kind,
-            title = json.optString("title").ifBlank { fallbackTitle },
-            description = json.optString("description").ifBlank { fallbackDescription },
-            platformLabel = platformLabel,
-        ) ?: return null
-
-        return previewItemFromExtractedMedia(
-            extracted = extracted,
-            sourceUrl = sourceUrl,
-            isDirectLink = false,
-        )
-    }
-
-    private fun previewItemFromFormatsPayload(
-        json: JSONObject,
-        formats: List<MediaFormat>,
-        fallbackTitle: String?,
-        fallbackDescription: String,
-    ): PreviewMediaItem {
-        val primary = formats.first()
-        // Default to the highest quality video stream available (e.g. 1080p, 1440p, 4K).
-        val previewFormat = formats.firstOrNull { !it.isAudioOnly } ?: primary
-        val title = json.optString("title").ifBlank { fallbackTitle }?.takeIf { it.isNotBlank() }
-            ?: primary.label
-        val description = json.optString("description").ifBlank { fallbackDescription }
-            ?: fallbackDescription
-        val durationMs = json.opt("duration_ms").let { value ->
-            when (value) {
-                is Number -> value.toLong().takeIf { it > 0L }
-                is String -> value.toLongOrNull()?.takeIf { it > 0L }
-                else -> null
-            }
-        }
-        val resolution = primary.width?.let { width ->
-            primary.height?.let { height -> "${width}x$height" }
-        } ?: primary.height?.let { "${it}p" }
-        val sanitizedTitle = sanitizedPageTitle(title) ?: title
-        val fileName = buildSafeFileName(
-            title = sanitizedTitle,
-            ext = previewFormat.ext,
-            fallbackUrl = previewFormat.mediaUrl,
-            mimeType = previewFormat.mimeType,
-        )
-        val thumbnail = json.optString("thumbnail").takeIf { it.isNotBlank() }
-            ?: extractYouTubeThumbnailUrl(previewFormat.mediaUrl)
-        val subtitleObj = json.optJSONObject("subtitle")
-        val subtitleUrl = subtitleObj?.optString("url")?.takeIf { it.isNotBlank() }
-        val subtitleExt = subtitleObj?.optString("ext")?.takeIf { it.isNotBlank() }
-        return PreviewMediaItem(
-            resolvedUrl = previewFormat.mediaUrl,
-            title = sanitizedTitle,
-            description = description,
-            mimeType = previewFormat.mimeType,
-            kind = previewFormat.kind,
-            fileSizeBytes = primary.fileSizeBytes,
-            durationMs = durationMs,
-            resolution = resolution,
-            fileName = fileName,
-            formats = formats,
-            thumbnailUrl = thumbnail,
-            subtitleUrl = subtitleUrl,
-            subtitleExt = subtitleExt,
-        )
-    }
-
-    private fun parseMediaFormats(array: org.json.JSONArray?): List<MediaFormat> {
-        if (array == null || array.length() == 0) return emptyList()
-        val result = mutableListOf<MediaFormat>()
-        for (i in 0 until array.length()) {
-            val obj = array.optJSONObject(i) ?: continue
-            val format = parseSingleMediaFormat(obj, fallbackIndex = i) ?: continue
-            result += format
-        }
-        return result
-    }
-
-    private fun parseSingleMediaFormat(obj: JSONObject, fallbackIndex: Int): MediaFormat? {
-        val mediaUrl = obj.optString("media_url").takeIf { it.isNotBlank() } ?: return null
-        val kindStr = obj.optString("kind").lowercase(Locale.ROOT)
-        val kind = when (kindStr) {
-            "audio" -> MediaKind.Audio
-            "video" -> MediaKind.Video
-            "image" -> MediaKind.Image
-            else -> MediaKind.Video
-        }
-        val ext = obj.optString("ext").ifBlank { if (kind == MediaKind.Audio) "m4a" else "mp4" }
-        val mimeType = obj.optString("mime_type").ifBlank {
-            if (kind == MediaKind.Audio) "audio/$ext" else "video/$ext"
-        }
-        val headersObj = obj.optJSONObject("http_headers")
-        val headers = if (headersObj == null) emptyMap() else buildMap {
-            headersObj.keys().forEach { key ->
-                val value = headersObj.optString(key)
-                if (value.isNotBlank()) put(key, value)
-            }
-        }
-        val mergeAudioObj = obj.optJSONObject("merge_audio")
-        val mergeAudio = mergeAudioObj?.let { parseSingleMediaFormat(it, fallbackIndex = -1) }
-
-        return MediaFormat(
-            formatId = obj.optString("format_id").ifBlank {
-                if (fallbackIndex >= 0) "fmt_$fallbackIndex" else "fmt_pair"
-            },
-            label = obj.optString("label").ifBlank {
-                if (kind == MediaKind.Audio) "Audio ${ext.uppercase(Locale.ROOT)}" else "Video"
-            },
-            mediaUrl = mediaUrl,
-            mimeType = mimeType,
-            kind = kind,
-            ext = ext,
-            height = obj.optIntOrNull("height"),
-            width = obj.optIntOrNull("width"),
-            fps = obj.optIntOrNull("fps"),
-            abr = obj.optIntOrNull("abr"),
-            tbr = obj.optIntOrNull("tbr"),
-            fileSizeBytes = obj.optLongOrNull("filesize"),
-            fileSizeApprox = obj.optBoolean("filesize_approx", false),
-            isAudioOnly = obj.optBoolean("is_audio_only", kind == MediaKind.Audio),
-            isProgressive = obj.optBoolean(
-                "is_progressive",
-                !obj.optBoolean("is_audio_only", false) && !obj.optBoolean("is_video_only", false),
-            ),
-            isVideoOnly = obj.optBoolean("is_video_only", false),
-            vcodec = obj.optString("vcodec").takeIf { it.isNotBlank() },
-            acodec = obj.optString("acodec").takeIf { it.isNotBlank() },
-            httpHeaders = headers,
-            mergeAudio = mergeAudio,
-        )
-    }
-
-    private fun previewItemFromExtractedMedia(
-        extracted: ExtractedPageMedia,
-        sourceUrl: String,
-        isDirectLink: Boolean,
-    ): PreviewMediaItem {
-        val mediaResponse = fetchHeaders(extracted.mediaUrl)
-        mediaResponse.use { mediaResult ->
-            val finalMediaUrl = mediaResult.request.url.toString()
-            val mediaMimeType = mediaResult.header("Content-Type")?.substringBefore(";")
-                .orEmpty()
-                .ifBlank { extracted.mimeType.orEmpty() }
-            val sizeFromHeader = mediaResult.header("Content-Length")?.toLongOrNull()
-                ?.takeIf { it > 0L }
-            val sourceLabel = extracted.platformLabel.ifBlank {
-                normalizedHost(sourceUrl).ifBlank { "Web source" }
-            }
-
-            return createPreviewMediaItem(
-                resolvedUrl = finalMediaUrl,
-                mimeType = mediaMimeType,
-                explicitKind = extracted.kind,
-                fileSizeBytes = sizeFromHeader,
-                titleHint = extracted.title,
-                descriptionHint = extracted.description,
-                sourceLabel = sourceLabel,
-                isDirectLink = isDirectLink,
-            )
         }
     }
 
@@ -2806,7 +2342,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             .header("Accept-Language", "en-US,en;q=0.9")
         if (isInstagramHost(url)) {
             builder
-                .header("X-IG-App-ID", instagramWebAppId)
+                .header("X-IG-App-ID", INSTAGRAM_WEB_APP_ID)
                 .header("X-Requested-With", "XMLHttpRequest")
                 .header("Accept", "*/*")
         }
@@ -2862,175 +2398,11 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 document.title(),
             )
         )
-        val pageHost = normalizedHost(pageUrl)
-
-        return if (pageHost.contains("instagram.com") || pageHost == "instagr.am") {
-            extractInstagramMedia(pageUrl, html, pageTitle)
+        return if (instagramExtractor.isInstagramHost(pageUrl)) {
+            instagramExtractor.extractInstagramMedia(pageUrl, html, pageTitle)
         } else {
             null
         }
-    }
-
-    private fun extractInstagramMedia(
-        pageUrl: String,
-        html: String,
-        pageTitle: String?,
-    ): ExtractedPageMedia? {
-        val normalizedHtml = normalizeEscapedHtml(html)
-        val document = Jsoup.parse(html, pageUrl)
-
-        val videoCandidate = firstNonBlank(
-            metaContent(document, "meta[property=og:video:secure_url]"),
-            metaContent(document, "meta[property=og:video:url]"),
-            metaContent(document, "meta[property=og:video]"),
-            metaContent(document, "meta[name=twitter:player:stream]"),
-            matchFirst(normalizedHtml, listOf(
-                Regex(""""xdt_api__v1__media__shortcode__web_info":\{.*?"video_versions":\[\{.*?"url":"(https://[^"]+)"""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)),
-                Regex(""""xdt_shortcode_media":\{.*?"video_versions":\[\{.*?"url":"(https://[^"]+)"""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)),
-                Regex(""""video_versions":\[\{.*?"url":"(https://[^"]+)"""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)),
-                Regex(""""browser_native_hd_url":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex(""""browser_native_sd_url":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex(""""playback_video_uri":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex(""""progressive_download_url":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex(""""video_url":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex(""""contentUrl":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex("""https://scontent[^"'\\s<>()]+?\.mp4(?:\?[^"'\\s<>()]*)?""", RegexOption.IGNORE_CASE),
-            )),
-        )
-        if (videoCandidate != null) {
-            return buildExtractedPageMedia(
-                pageUrl = pageUrl,
-                rawMediaUrl = videoCandidate,
-                mimeType = "video/*",
-                kindHint = MediaKind.Video,
-                title = pageTitle,
-                description = instagramDescription(pageUrl),
-                platformLabel = "Instagram",
-            )
-        }
-
-        val imageCandidate = firstNonBlank(
-            metaContent(document, "meta[property=og:image:secure_url]"),
-            metaContent(document, "meta[property=og:image]"),
-            metaContent(document, "meta[name=twitter:image]"),
-            matchFirst(normalizedHtml, listOf(
-                Regex(""""display_url":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex(""""display_resources":\[\{"src":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex(""""image_versions2":\{"candidates":\[\{"url":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex("""https://scontent[^"'\\s<>()]+?\.(?:jpg|jpeg|png|webp)(?:\?[^"'\\s<>()]*)?""", RegexOption.IGNORE_CASE),
-            )),
-        )
-        if (imageCandidate != null) {
-            return buildExtractedPageMedia(
-                pageUrl = pageUrl,
-                rawMediaUrl = imageCandidate,
-                mimeType = "image/*",
-                kindHint = MediaKind.Image,
-                title = pageTitle,
-                description = instagramDescription(pageUrl),
-                platformLabel = "Instagram",
-            )
-        }
-
-        return null
-    }
-
-    private suspend fun extractInstagramReelWithFallbacks(
-        pageUrl: String,
-        initialHtml: String,
-    ): ExtractedPageMedia? {
-        val pageTitle = instagramTitleFromHtml(pageUrl, initialHtml)
-
-        extractInstagramMedia(pageUrl, initialHtml, pageTitle)
-            ?.takeIf { it.kind == MediaKind.Video }
-            ?.let { return it }
-
-        val shortcode = instagramShortcode(pageUrl) ?: return null
-        val fallbackUrls = listOf(
-            "https://www.instagram.com/reel/$shortcode/embed",
-            "https://www.instagram.com/reel/$shortcode/embed/captioned/",
-            "https://www.instagram.com/reel/$shortcode/?__a=1&__d=dis",
-            "https://www.instagram.com/reel/$shortcode/?__a=1&__d=www",
-        )
-
-        fallbackUrls.forEach { fallbackUrl ->
-            val extracted = runCatching {
-                fetchPage(fallbackUrl, referer = pageUrl).use { response ->
-                    if (!response.isSuccessful) return@use null
-                    val body = response.body?.string().orEmpty()
-                    if (body.isBlank()) return@use null
-                    extractInstagramMedia(
-                        pageUrl = response.request.url.toString(),
-                        html = body,
-                        pageTitle = pageTitle,
-                    )?.takeIf { it.kind == MediaKind.Video }
-                }
-            }.getOrNull()
-
-            if (extracted != null) return extracted
-        }
-
-        extractInstagramReelViaGraphQl(pageUrl, shortcode, pageTitle)?.let { return it }
-
-        return null
-    }
-
-    private fun extractInstagramReelViaGraphQl(
-        pageUrl: String,
-        shortcode: String,
-        pageTitle: String?,
-    ): ExtractedPageMedia? {
-        val body = FormBody.Builder()
-            .add("variables", """{"shortcode":"$shortcode"}""")
-            .add("doc_id", instagramReelGraphQlDocId)
-            .build()
-
-        val request = requestBuilder("https://www.instagram.com/graphql/query/")
-            .header("Referer", pageUrl)
-            .header("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
-            .post(body)
-            .build()
-
-        val responseBody = runCatching {
-            okHttpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return null
-                response.body?.string().orEmpty()
-            }
-        }.getOrNull().orEmpty()
-
-        if (responseBody.isBlank()) return null
-
-        return extractInstagramMedia(
-            pageUrl = pageUrl,
-            html = responseBody,
-            pageTitle = pageTitle,
-        )?.takeIf { it.kind == MediaKind.Video }
-    }
-
-    private fun buildExtractedPageMedia(
-        pageUrl: String,
-        rawMediaUrl: String,
-        mimeType: String?,
-        kindHint: MediaKind,
-        title: String?,
-        description: String,
-        platformLabel: String,
-    ): ExtractedPageMedia? {
-        val mediaUrl = normalizeCandidateUrl(pageUrl, rawMediaUrl)
-        if (mediaUrl.isBlank()) return null
-
-        val inferredKind = kindHint.takeIf { it != MediaKind.Unknown }
-            ?: MediaKind.fromMimeType(mimeType, mediaUrl)
-        if (inferredKind == MediaKind.Unknown) return null
-
-        return ExtractedPageMedia(
-            mediaUrl = mediaUrl,
-            mimeType = mimeType?.takeIf { it.isNotBlank() } ?: fallbackMimeType(mediaUrl, inferredKind),
-            kind = inferredKind,
-            title = title,
-            description = description,
-            platformLabel = platformLabel,
-        )
     }
 
     private fun metaContent(
@@ -3045,56 +2417,6 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
     private fun firstNonBlank(vararg values: String?): String? {
         return values.firstOrNull { !it.isNullOrBlank() }?.trim()
-    }
-
-    private fun matchFirst(
-        html: String,
-        regexes: List<Regex>,
-    ): String? {
-        regexes.forEach { regex ->
-            val match = regex.find(html) ?: return@forEach
-            val value = match.groupValues.getOrNull(1)
-                ?.takeIf { it.isNotBlank() }
-                ?: match.value
-            return value
-        }
-        return null
-    }
-
-    private fun normalizeEscapedHtml(html: String): String {
-        return html
-            .replace("\\u002F", "/")
-            .replace("\\u002f", "/")
-            .replace("\\/", "/")
-            .replace("\\u003A", ":")
-            .replace("\\u003a", ":")
-            .replace("\\u0026", "&")
-            .replace("\\u0026amp;", "&")
-            .replace("&amp;", "&")
-    }
-
-    private fun normalizeCandidateUrl(
-        pageUrl: String,
-        rawMediaUrl: String,
-    ): String {
-        var cleaned = rawMediaUrl
-            .trim()
-            .trim('"', '\'')
-            .replace("\\u002F", "/")
-            .replace("\\u002f", "/")
-            .replace("\\/", "/")
-            .replace("\\u003A", ":")
-            .replace("\\u003a", ":")
-            .replace("\\u0026", "&")
-            .replace("\\u0026amp;", "&")
-            .replace("&amp;", "&")
-
-        if (cleaned.startsWith("//")) {
-            cleaned = "${Uri.parse(pageUrl).scheme ?: "https"}:$cleaned"
-        }
-
-        return runCatching { URI(pageUrl).resolve(cleaned).toString() }
-            .getOrDefault(cleaned)
     }
 
     private fun stripQueryParameters(url: String): String {
@@ -3137,25 +2459,11 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         return cleaned?.takeIf { it.isNotBlank() }
     }
 
-    private fun instagramDescription(pageUrl: String): String {
-        val lowered = pageUrl.lowercase(Locale.ROOT)
-        return when {
-            "/reel/" in lowered -> "From a public Instagram reel"
-            "/reels/" in lowered -> "From a public Instagram reel"
-            "/p/" in lowered -> "From a public Instagram post"
-            else -> "From a public Instagram page"
-        }
-    }
+    private fun instagramDescription(pageUrl: String): String = instagramExtractor.instagramDescription(pageUrl)
 
-    private fun isInstagramReelUrl(pageUrl: String): Boolean {
-        val lowered = pageUrl.lowercase(Locale.ROOT)
-        return "instagram.com" in lowered && ("/reel/" in lowered || "/reels/" in lowered)
-    }
+    private fun isInstagramReelUrl(pageUrl: String): Boolean = instagramExtractor.isInstagramReelUrl(pageUrl)
 
-    private fun isInstagramHost(url: String): Boolean {
-        val host = Uri.parse(url).host.orEmpty().lowercase(Locale.ROOT)
-        return host.contains("instagram.com") || host == "instagr.am"
-    }
+    private fun isInstagramHost(url: String): Boolean = instagramExtractor.isInstagramHost(url)
 
     private fun shouldTryPythonResolver(url: String): Boolean = isYtDlpSupportedHost(url)
 
@@ -3171,30 +2479,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun instagramShortcode(pageUrl: String): String? {
-        val segments = Uri.parse(pageUrl).pathSegments
-        val mediaIndex = segments.indexOfFirst {
-            it.equals("reel", ignoreCase = true) ||
-                it.equals("reels", ignoreCase = true) ||
-                it.equals("p", ignoreCase = true)
-        }
-        if (mediaIndex == -1) return null
-        return segments.getOrNull(mediaIndex + 1)?.takeIf { it.isNotBlank() }
-    }
-
-    private fun instagramTitleFromHtml(
-        pageUrl: String,
-        html: String,
-    ): String? {
-        val document = Jsoup.parse(html, pageUrl)
-        return sanitizedPageTitle(
-            firstNonBlank(
-                metaContent(document, "meta[property=og:title]"),
-                metaContent(document, "meta[name=twitter:title]"),
-                document.title(),
-            )
-        )
-    }
+    private fun instagramShortcode(pageUrl: String): String? = instagramExtractor.instagramShortcode(pageUrl)
 
     private fun isLikelyHtml(
         mimeType: String,
