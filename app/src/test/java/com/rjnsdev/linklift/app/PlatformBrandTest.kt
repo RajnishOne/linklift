@@ -20,11 +20,8 @@ class PlatformBrandTest {
             val brand = getPlatformBrand(url)
             assertNotNull("Expected brand for $url", brand)
             assertEquals("YouTube", brand!!.name)
-            assertEquals("YouTube", brand.first)
             assertEquals(LinkLiftYouTubeRed, brand.color)
-            assertEquals(LinkLiftYouTubeRed, brand.second)
             assertNotNull(brand.icon)
-            assertNotNull(brand.third)
 
             // Destructuring test
             val (name, color, icon) = brand
@@ -45,11 +42,8 @@ class PlatformBrandTest {
             val brand = getPlatformBrand(url)
             assertNotNull("Expected brand for $url", brand)
             assertEquals("Instagram", brand!!.name)
-            assertEquals("Instagram", brand.first)
             assertEquals(LinkLiftInstagramPink, brand.color)
-            assertEquals(LinkLiftInstagramPink, brand.second)
             assertNotNull(brand.icon)
-            assertNotNull(brand.third)
         }
     }
 

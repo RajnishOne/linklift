@@ -60,11 +60,7 @@ data class PlatformBrand(
     val name: String,
     val color: Color,
     val icon: ImageVector,
-) {
-    val first: String get() = name
-    val second: Color get() = color
-    val third: ImageVector get() = icon
-}
+)
 
 internal fun getPlatformBrand(url: String?, host: String? = null): PlatformBrand? {
     if (!url.isNullOrBlank()) {
