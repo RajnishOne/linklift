@@ -1,0 +1,4 @@
+- Playlist item limits: Configurable batch download limits (10, 25, 50, 100, or Unlimited) in Settings to control how many playlist items are fetched and queued
+- Companion metadata downloads: Optional toggles in Settings to save video thumbnails (.jpg/.webp) and descriptions (.txt) alongside media files
+- Extraction & stability fixes: Cleaned up background temp file handling, resolved duplicate failure state glitches, and purged unused legacy scrapers
+- Architecture & build modernization: Migrated dependencies to Gradle version catalog and optimized internal package structure
