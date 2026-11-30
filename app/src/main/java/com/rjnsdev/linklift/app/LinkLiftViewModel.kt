@@ -1,7 +1,5 @@
 package com.rjnsdev.linklift.app
 
-import com.rjnsdev.linklift.app.ui.*
-import com.rjnsdev.linklift.app.util.*
 
 import android.app.Application
 import android.app.DownloadManager
@@ -56,6 +54,31 @@ import java.text.SimpleDateFormat
 import java.util.Collections
 import java.util.Date
 import java.util.Locale
+import com.rjnsdev.linklift.app.util.buildSafeFileName
+import com.rjnsdev.linklift.app.util.chooseFormatForPreset
+import com.rjnsdev.linklift.app.util.deleteDownloadedPhysicalFile
+import com.rjnsdev.linklift.app.util.extractAllUrls
+import com.rjnsdev.linklift.app.util.extractSubfolderFromUriString
+import com.rjnsdev.linklift.app.util.extractYouTubeThumbnailUrl
+import com.rjnsdev.linklift.app.util.findExistingBatchEntryFile
+import com.rjnsdev.linklift.app.util.findExistingMediaFile
+import com.rjnsdev.linklift.app.util.isExplicitPlaylistUrl
+import com.rjnsdev.linklift.app.util.isMergeJobDownloadId
+import com.rjnsdev.linklift.app.util.isSupportedMediaUrl
+import com.rjnsdev.linklift.app.util.isYouTubeAuthRequired
+import com.rjnsdev.linklift.app.util.isYouTubeUrl
+import com.rjnsdev.linklift.app.util.isYtDlpSupportedHost
+import com.rjnsdev.linklift.app.util.looksLikePlaylistUrl
+import com.rjnsdev.linklift.app.util.mergeJobToDownloadId
+import com.rjnsdev.linklift.app.util.multiItemFileName
+import com.rjnsdev.linklift.app.util.normalizeBatchEntryUrl
+import com.rjnsdev.linklift.app.util.optIntOrNull
+import com.rjnsdev.linklift.app.util.optLongOrNull
+import com.rjnsdev.linklift.app.util.selectedPreviewItem
+import com.rjnsdev.linklift.app.util.shouldDownloadWithMergeService
+import com.rjnsdev.linklift.app.util.shouldRefreshUrlBeforeDownload
+import com.rjnsdev.linklift.app.util.stripPlaylistQuery
+import com.rjnsdev.linklift.app.util.toDownloadEntry
 
 private const val instagramWebAppId = "936619743392459"
 private const val instagramReelGraphQlDocId = "24368985919464652"

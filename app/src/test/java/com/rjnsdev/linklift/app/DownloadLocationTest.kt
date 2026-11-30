@@ -1,9 +1,10 @@
 package com.rjnsdev.linklift.app
 
-import com.rjnsdev.linklift.app.util.*
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.rjnsdev.linklift.app.util.extractSubfolderFromUriString
+import com.rjnsdev.linklift.app.util.toDownloadEntry
 
 class DownloadLocationTest {
 

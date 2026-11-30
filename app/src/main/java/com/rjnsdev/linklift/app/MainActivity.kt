@@ -1,7 +1,5 @@
 package com.rjnsdev.linklift.app
 
-import com.rjnsdev.linklift.app.ui.*
-import com.rjnsdev.linklift.app.util.*
 
 import android.Manifest
 import android.content.Intent
@@ -17,6 +15,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import com.rjnsdev.linklift.app.ui.LinkLiftRoot
 
 class MainActivity : ComponentActivity() {
     private val viewModel: LinkLiftViewModel by viewModels()

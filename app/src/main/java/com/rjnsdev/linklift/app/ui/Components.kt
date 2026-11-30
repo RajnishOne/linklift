@@ -1,7 +1,6 @@
 package com.rjnsdev.linklift.app.ui
 
 import com.rjnsdev.linklift.app.*
-import com.rjnsdev.linklift.app.util.*
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -58,6 +57,8 @@ import com.rjnsdev.linklift.app.ui.theme.LinkLiftInstagramPink
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextMuted
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextSecondary
 import java.util.Locale
+import com.rjnsdev.linklift.app.util.isInstagramUrl
+import com.rjnsdev.linklift.app.util.isYouTubeUrl
 
 data class PlatformBrand(
     val name: String,

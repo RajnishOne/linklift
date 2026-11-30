@@ -1,12 +1,12 @@
 package com.rjnsdev.linklift.app
 
-import com.rjnsdev.linklift.app.util.*
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import com.rjnsdev.linklift.app.util.deleteDownloadedPhysicalFile
 
 class DownloadFileDeletionTest {
 

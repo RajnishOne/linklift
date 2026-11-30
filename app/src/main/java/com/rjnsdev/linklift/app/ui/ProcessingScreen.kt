@@ -1,7 +1,6 @@
 package com.rjnsdev.linklift.app.ui
 
 import com.rjnsdev.linklift.app.*
-import com.rjnsdev.linklift.app.util.*
 
 import android.os.SystemClock
 import androidx.compose.foundation.horizontalScroll

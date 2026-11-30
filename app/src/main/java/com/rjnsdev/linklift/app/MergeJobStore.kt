@@ -1,6 +1,5 @@
 package com.rjnsdev.linklift.app
 
-import com.rjnsdev.linklift.app.util.*
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit

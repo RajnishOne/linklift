@@ -1,12 +1,12 @@
 package com.rjnsdev.linklift.app
 
-import com.rjnsdev.linklift.app.ui.*
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftInstagramPink
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftYouTubeRed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import com.rjnsdev.linklift.app.ui.getPlatformBrand
 
 class PlatformBrandTest {
 
