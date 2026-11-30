@@ -1,5 +1,6 @@
 package com.rjnsdev.linklift.app
 
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -60,6 +61,11 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.min
+import com.rjnsdev.linklift.app.util.buildGoogleVideoChunkUrl
+import com.rjnsdev.linklift.app.util.deleteDownloadedPhysicalFile
+import com.rjnsdev.linklift.app.util.findExistingMediaFile
+import com.rjnsdev.linklift.app.util.isYouTubeUrl
+import com.rjnsdev.linklift.app.util.mergeJobToDownloadId
 
 class MergeDownloadService : Service() {
     companion object {

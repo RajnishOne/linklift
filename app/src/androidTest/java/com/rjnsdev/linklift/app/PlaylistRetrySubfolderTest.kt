@@ -1,5 +1,6 @@
 package com.rjnsdev.linklift.app
 
+
 import androidx.datastore.preferences.core.edit
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -12,6 +13,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.rjnsdev.linklift.app.util.extractSubfolderFromUriString
+import com.rjnsdev.linklift.app.util.isMergeJobDownloadId
+import com.rjnsdev.linklift.app.util.mergeJobToDownloadId
+import com.rjnsdev.linklift.app.util.toDownloadEntry
 
 @RunWith(AndroidJUnit4::class)
 class PlaylistRetrySubfolderTest {

@@ -1,5 +1,6 @@
 package com.rjnsdev.linklift.app
 
+
 import android.app.Application
 import android.app.DownloadManager
 import android.content.Context
@@ -53,6 +54,31 @@ import java.text.SimpleDateFormat
 import java.util.Collections
 import java.util.Date
 import java.util.Locale
+import com.rjnsdev.linklift.app.util.buildSafeFileName
+import com.rjnsdev.linklift.app.util.chooseFormatForPreset
+import com.rjnsdev.linklift.app.util.deleteDownloadedPhysicalFile
+import com.rjnsdev.linklift.app.util.extractAllUrls
+import com.rjnsdev.linklift.app.util.extractSubfolderFromUriString
+import com.rjnsdev.linklift.app.util.extractYouTubeThumbnailUrl
+import com.rjnsdev.linklift.app.util.findExistingBatchEntryFile
+import com.rjnsdev.linklift.app.util.findExistingMediaFile
+import com.rjnsdev.linklift.app.util.isExplicitPlaylistUrl
+import com.rjnsdev.linklift.app.util.isMergeJobDownloadId
+import com.rjnsdev.linklift.app.util.isSupportedMediaUrl
+import com.rjnsdev.linklift.app.util.isYouTubeAuthRequired
+import com.rjnsdev.linklift.app.util.isYouTubeUrl
+import com.rjnsdev.linklift.app.util.isYtDlpSupportedHost
+import com.rjnsdev.linklift.app.util.looksLikePlaylistUrl
+import com.rjnsdev.linklift.app.util.mergeJobToDownloadId
+import com.rjnsdev.linklift.app.util.multiItemFileName
+import com.rjnsdev.linklift.app.util.normalizeBatchEntryUrl
+import com.rjnsdev.linklift.app.util.optIntOrNull
+import com.rjnsdev.linklift.app.util.optLongOrNull
+import com.rjnsdev.linklift.app.util.selectedPreviewItem
+import com.rjnsdev.linklift.app.util.shouldDownloadWithMergeService
+import com.rjnsdev.linklift.app.util.shouldRefreshUrlBeforeDownload
+import com.rjnsdev.linklift.app.util.stripPlaylistQuery
+import com.rjnsdev.linklift.app.util.toDownloadEntry
 
 private const val instagramWebAppId = "936619743392459"
 private const val instagramReelGraphQlDocId = "24368985919464652"
@@ -1031,7 +1057,6 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                         isFromShare = false,
                     )
                 }
-            }.onFailure { error ->
             }.onFailure { error ->
                 _uiState.update {
                     it.copy(message = error.message ?: "Unable to start all downloads.")
@@ -2839,246 +2864,11 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         )
         val pageHost = normalizedHost(pageUrl)
 
-        return when {
-            pageHost.contains("reddit.com") || pageHost == "redd.it" ->
-                extractRedditMedia(pageUrl, html, pageTitle)
-            pageHost.contains("instagram.com") || pageHost == "instagr.am" ->
-                extractInstagramMedia(pageUrl, html, pageTitle)
-            pageHost.contains("pinterest.") || pageHost == "pin.it" || pageHost.contains("pinimg.com") ->
-                extractPinterestMedia(pageUrl, html, pageTitle)
-            else -> null
+        return if (pageHost.contains("instagram.com") || pageHost == "instagr.am") {
+            extractInstagramMedia(pageUrl, html, pageTitle)
+        } else {
+            null
         }
-            ?: extractStructuredMedia(document, pageUrl, pageTitle)
-            ?: extractEmbeddedMedia(document, pageUrl, pageTitle)
-            ?: extractGenericMediaRegex(pageUrl, html, pageTitle)
-    }
-
-    private fun extractStructuredMedia(
-        document: org.jsoup.nodes.Document,
-        pageUrl: String,
-        pageTitle: String?,
-    ): ExtractedPageMedia? {
-        val hostLabel = platformLabel(normalizedHost(pageUrl))
-
-        val videoUrl = firstNonBlank(
-            metaContent(document, "meta[property=og:video:secure_url]"),
-            metaContent(document, "meta[property=og:video:url]"),
-            metaContent(document, "meta[property=og:video]"),
-            metaContent(document, "meta[name=twitter:player:stream]"),
-            metaContent(document, "meta[property=twitter:player:stream]"),
-        )
-        if (videoUrl != null) {
-            return buildExtractedPageMedia(
-                pageUrl = pageUrl,
-                rawMediaUrl = videoUrl,
-                mimeType = firstNonBlank(
-                    metaContent(document, "meta[property=og:video:type]"),
-                    "video/*",
-                ),
-                kindHint = MediaKind.Video,
-                title = pageTitle,
-                description = "Ready to download from this page",
-                platformLabel = hostLabel,
-            )
-        }
-
-        val audioUrl = firstNonBlank(
-            metaContent(document, "meta[property=og:audio:secure_url]"),
-            metaContent(document, "meta[property=og:audio]"),
-        )
-        if (audioUrl != null) {
-            return buildExtractedPageMedia(
-                pageUrl = pageUrl,
-                rawMediaUrl = audioUrl,
-                mimeType = "audio/*",
-                kindHint = MediaKind.Audio,
-                title = pageTitle,
-                description = "Ready to download from this page",
-                platformLabel = hostLabel,
-            )
-        }
-
-        val contentUrl = firstNonBlank(metaContent(document, "meta[itemprop=contentUrl]"))
-        if (contentUrl != null) {
-            val normalizedUrl = normalizeCandidateUrl(pageUrl, contentUrl)
-            val inferredKind = MediaKind.fromMimeType("", normalizedUrl)
-            if (inferredKind == MediaKind.Video || inferredKind == MediaKind.Audio) {
-                return buildExtractedPageMedia(
-                    pageUrl = pageUrl,
-                    rawMediaUrl = contentUrl,
-                    mimeType = null,
-                    kindHint = inferredKind,
-                    title = pageTitle,
-                    description = "Ready to download from this page",
-                    platformLabel = hostLabel,
-                )
-            }
-        }
-
-        return null
-    }
-
-    private fun extractEmbeddedMedia(
-        document: org.jsoup.nodes.Document,
-        pageUrl: String,
-        pageTitle: String?,
-    ): ExtractedPageMedia? {
-        val videoUrl = document.select("video[src], video source[src]")
-            .firstNotNullOfOrNull { element -> element.absUrl("src").takeIf { it.isNotBlank() } }
-        if (videoUrl != null) {
-            return buildExtractedPageMedia(
-                pageUrl = pageUrl,
-                rawMediaUrl = videoUrl,
-                mimeType = null,
-                kindHint = MediaKind.Video,
-                title = pageTitle,
-                description = "Ready to download from this page",
-                platformLabel = platformLabel(normalizedHost(pageUrl)),
-            )
-        }
-
-        val audioUrl = document.select("audio[src], audio source[src]")
-            .firstNotNullOfOrNull { element -> element.absUrl("src").takeIf { it.isNotBlank() } }
-        if (audioUrl != null) {
-            return buildExtractedPageMedia(
-                pageUrl = pageUrl,
-                rawMediaUrl = audioUrl,
-                mimeType = null,
-                kindHint = MediaKind.Audio,
-                title = pageTitle,
-                description = "Ready to download from this page",
-                platformLabel = platformLabel(normalizedHost(pageUrl)),
-            )
-        }
-
-        return null
-    }
-
-    private fun extractRedditMedia(
-        pageUrl: String,
-        html: String,
-        pageTitle: String?,
-    ): ExtractedPageMedia? {
-        val normalizedHtml = normalizeEscapedHtml(html)
-        val videoRegexes = listOf(
-            Regex("""https://v\.redd\.it/[^"'\\s<>()]+/DASH_[^"'\\s<>()]+\.mp4(?:\?[^"'\\s<>()]*)?""", RegexOption.IGNORE_CASE),
-            Regex("""https://v\.redd\.it/[^"'\\s<>()]+/HLSPlaylist\.m3u8(?:\?[^"'\\s<>()]*)?""", RegexOption.IGNORE_CASE),
-        )
-        videoRegexes.forEach { regex ->
-            val match = regex.find(normalizedHtml)
-            if (match != null) {
-                return buildExtractedPageMedia(
-                    pageUrl = pageUrl,
-                    rawMediaUrl = match.value,
-                    mimeType = null,
-                    kindHint = MediaKind.Video,
-                    title = pageTitle,
-                    description = "From a public Reddit post",
-                    platformLabel = "Reddit",
-                )
-            }
-        }
-
-        val imageMatch = Regex(
-            """https://(?:i|preview)\.redd\.it/[^"'\\s<>()]+?\.(?:jpg|jpeg|png|webp|gif)(?:\?[^"'\\s<>()]*)?""",
-            RegexOption.IGNORE_CASE,
-        ).find(normalizedHtml)
-        if (imageMatch != null) {
-            return buildExtractedPageMedia(
-                pageUrl = pageUrl,
-                rawMediaUrl = imageMatch.value,
-                mimeType = null,
-                kindHint = MediaKind.Image,
-                title = pageTitle,
-                description = "From a public Reddit post",
-                platformLabel = "Reddit",
-            )
-        }
-
-        return null
-    }
-
-    private fun extractPinterestMedia(
-        pageUrl: String,
-        html: String,
-        pageTitle: String?,
-    ): ExtractedPageMedia? {
-        val normalizedHtml = normalizeEscapedHtml(html)
-        val document = Jsoup.parse(html, pageUrl)
-
-        val structuredVideo = firstNonBlank(
-            metaContent(document, "meta[property=og:video:secure_url]"),
-            metaContent(document, "meta[property=og:video:url]"),
-            metaContent(document, "meta[property=og:video]"),
-            matchFirst(normalizedHtml, listOf(
-                Regex("""https://v\d+\.pinimg\.com/videos/[^"'\\s<>()]+?\.mp4(?:\?[^"'\\s<>()]*)?""", RegexOption.IGNORE_CASE),
-                Regex("""https://v\d+\.pinimg\.com/videos/mc/[^"'\\s<>()]+?\.mp4(?:\?[^"'\\s<>()]*)?""", RegexOption.IGNORE_CASE),
-            )),
-        )
-        if (structuredVideo != null) {
-            return buildExtractedPageMedia(
-                pageUrl = pageUrl,
-                rawMediaUrl = structuredVideo,
-                mimeType = "video/*",
-                kindHint = MediaKind.Video,
-                title = pageTitle,
-                description = "From a public Pinterest post",
-                platformLabel = "Pinterest",
-            )
-        }
-
-        val structuredImage = firstNonBlank(
-            metaContent(document, "meta[property=og:image:secure_url]"),
-            metaContent(document, "meta[property=og:image]"),
-            metaContent(document, "meta[name=twitter:image]"),
-        )?.takeUnless { candidate ->
-            candidate.contains("236x", ignoreCase = true) || candidate.contains("75x75", ignoreCase = true)
-        }
-        if (structuredImage != null) {
-            return buildExtractedPageMedia(
-                pageUrl = pageUrl,
-                rawMediaUrl = structuredImage,
-                mimeType = "image/*",
-                kindHint = MediaKind.Image,
-                title = pageTitle,
-                description = "From a public Pinterest post",
-                platformLabel = "Pinterest",
-            )
-        }
-
-        val videoMatch = Regex(
-            """https://v\d+\.pinimg\.com/videos/[^"'\\s<>()]+?\.mp4(?:\?[^"'\\s<>()]*)?""",
-            RegexOption.IGNORE_CASE,
-        ).find(normalizedHtml)
-        if (videoMatch != null) {
-            return buildExtractedPageMedia(
-                pageUrl = pageUrl,
-                rawMediaUrl = videoMatch.value,
-                mimeType = null,
-                kindHint = MediaKind.Video,
-                title = pageTitle,
-                description = "From a public Pinterest post",
-                platformLabel = "Pinterest",
-            )
-        }
-
-        val imageMatch = Regex(
-            """https://i\.pinimg\.com/[^"'\\s<>()]+?\.(?:jpg|jpeg|png|webp)(?:\?[^"'\\s<>()]*)?""",
-            RegexOption.IGNORE_CASE,
-        ).find(normalizedHtml)
-        if (imageMatch != null) {
-            return buildExtractedPageMedia(
-                pageUrl = pageUrl,
-                rawMediaUrl = imageMatch.value,
-                mimeType = null,
-                kindHint = MediaKind.Image,
-                title = pageTitle,
-                description = "From a public Pinterest post",
-                platformLabel = "Pinterest",
-            )
-        }
-
-        return null
     }
 
     private fun extractInstagramMedia(
@@ -3215,33 +3005,6 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             html = responseBody,
             pageTitle = pageTitle,
         )?.takeIf { it.kind == MediaKind.Video }
-    }
-
-    private fun extractGenericMediaRegex(
-        pageUrl: String,
-        html: String,
-        pageTitle: String?,
-    ): ExtractedPageMedia? {
-        val normalizedHtml = normalizeEscapedHtml(html)
-        val match = Regex(
-            """https://[^"'\\s<>()]+?\.(?:mp4|webm|m3u8|mp3|m4a|aac|wav)(?:\?[^"'\\s<>()]*)?""",
-            RegexOption.IGNORE_CASE,
-        ).find(normalizedHtml) ?: return null
-        val mediaUrl = normalizeCandidateUrl(pageUrl, match.value)
-        val kind = MediaKind.fromMimeType("", mediaUrl)
-        if (kind != MediaKind.Video && kind != MediaKind.Audio) {
-            return null
-        }
-
-        return buildExtractedPageMedia(
-            pageUrl = pageUrl,
-            rawMediaUrl = match.value,
-            mimeType = null,
-            kindHint = kind,
-            title = pageTitle,
-            description = "Ready to download from this page",
-            platformLabel = platformLabel(normalizedHost(pageUrl)),
-        )
     }
 
     private fun buildExtractedPageMedia(

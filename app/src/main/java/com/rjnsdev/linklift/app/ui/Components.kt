@@ -1,4 +1,6 @@
-package com.rjnsdev.linklift.app
+package com.rjnsdev.linklift.app.ui
+
+import com.rjnsdev.linklift.app.*
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -55,16 +57,14 @@ import com.rjnsdev.linklift.app.ui.theme.LinkLiftInstagramPink
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextMuted
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextSecondary
 import java.util.Locale
+import com.rjnsdev.linklift.app.util.isInstagramUrl
+import com.rjnsdev.linklift.app.util.isYouTubeUrl
 
 data class PlatformBrand(
     val name: String,
     val color: Color,
     val icon: ImageVector,
-) {
-    val first: String get() = name
-    val second: Color get() = color
-    val third: ImageVector get() = icon
-}
+)
 
 internal fun getPlatformBrand(url: String?, host: String? = null): PlatformBrand? {
     if (!url.isNullOrBlank()) {

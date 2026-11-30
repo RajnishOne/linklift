@@ -1,4 +1,6 @@
-package com.rjnsdev.linklift.app
+package com.rjnsdev.linklift.app.ui
+
+import com.rjnsdev.linklift.app.*
 
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -87,6 +89,14 @@ import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextMuted
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextSecondary
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftYouTubeRed
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftYouTubeRedBright
+import com.rjnsdev.linklift.app.util.copyTextToClipboard
+import com.rjnsdev.linklift.app.util.downloadStateLabel
+import com.rjnsdev.linklift.app.util.formatBytes
+import com.rjnsdev.linklift.app.util.isDownloadedMediaAvailable
+import com.rjnsdev.linklift.app.util.isYouTubeUrl
+import com.rjnsdev.linklift.app.util.openDownloadedFile
+import com.rjnsdev.linklift.app.util.resolvableDownloadedUri
+import com.rjnsdev.linklift.app.util.shareDownloadedFile
 
 @Composable
 internal fun DownloadsScreen(

@@ -1,5 +1,6 @@
 package com.rjnsdev.linklift.app
 
+
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.chaquo.python.Python
@@ -12,6 +13,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import com.rjnsdev.linklift.app.util.extractYouTubeThumbnailUrl
+import com.rjnsdev.linklift.app.util.extractYouTubeVideoId
 
 @RunWith(AndroidJUnit4::class)
 class YouTubeLiveAgeRestrictedVerificationTest {

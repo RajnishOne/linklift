@@ -1,4 +1,4 @@
-package com.rjnsdev.linklift.app
+package com.rjnsdev.linklift.app.util
 
 import org.json.JSONObject
 

@@ -1,4 +1,6 @@
-package com.rjnsdev.linklift.app
+package com.rjnsdev.linklift.app.ui
+
+import com.rjnsdev.linklift.app.*
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
