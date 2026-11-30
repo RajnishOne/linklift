@@ -57,6 +57,8 @@ import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextMuted
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextSecondary
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftYouTubeRed
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.res.stringResource
+import com.rjnsdev.linklift.app.R
 import com.rjnsdev.linklift.app.util.extractAllUrls
 import com.rjnsdev.linklift.app.util.looksLikePlaylistUrl
 
@@ -105,7 +107,7 @@ internal fun HomeScreen(
 
         item {
             SectionHeader(
-                title = "Supported platforms",
+                title = stringResource(R.string.home_supported_platforms),
             )
         }
 
@@ -132,9 +134,9 @@ internal fun LinkComposerCard(
         firstUrl?.let { looksLikePlaylistUrl(it) } == true
     }
     val analyzeLabel = when {
-        isMultiUrl -> "Review ${detectedUrls.size} links"
-        looksLikePlaylist -> "Open playlist"
-        else -> "Analyze & Download"
+        isMultiUrl -> stringResource(R.string.home_review_links, detectedUrls.size)
+        looksLikePlaylist -> stringResource(R.string.home_open_playlist)
+        else -> stringResource(R.string.home_analyze_download)
     }
     val analyzeIcon = when {
         isMultiUrl -> Icons.Rounded.Collections
@@ -144,12 +146,12 @@ internal fun LinkComposerCard(
     NeonCard {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(
-                text = "Paste media link",
+                text = stringResource(R.string.home_paste_media_link),
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White,
             )
             Text(
-                text = "Paste a video, audio, playlist, or multiple URLs to queue them.",
+                text = stringResource(R.string.home_paste_media_desc),
                 style = MaterialTheme.typography.bodyMedium,
                 color = LinkLiftTextSecondary,
             )
@@ -159,7 +161,7 @@ internal fun LinkComposerCard(
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2,
                 maxLines = 6,
-                placeholder = { Text("Paste one or more links here") },
+                placeholder = { Text(stringResource(R.string.home_paste_placeholder)) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Link,
@@ -178,14 +180,14 @@ internal fun LinkComposerCard(
                     if (isMultiUrl) {
                         MetricPill(
                             icon = Icons.Rounded.Collections,
-                            label = "${detectedUrls.size} links detected",
+                            label = stringResource(R.string.home_links_detected, detectedUrls.size),
                             tint = LinkLiftAccentBright,
                         )
                     }
                     if (looksLikePlaylist) {
                         MetricPill(
                             icon = Icons.Rounded.PlayCircleOutline,
-                            label = "Playlist or channel link",
+                            label = stringResource(R.string.home_playlist_detected),
                             tint = LinkLiftCyan,
                         )
                     }

@@ -67,6 +67,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.rjnsdev.linklift.app.R
 import com.rjnsdev.linklift.app.linkLiftListContentPadding
 import com.rjnsdev.linklift.app.ui.FolderSelectionDialog
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftAccent
@@ -162,7 +164,7 @@ internal fun SettingsScreen(
         item {
             SettingToggleCard(
                 icon = Icons.Rounded.Folder,
-                title = "Download location",
+                title = stringResource(R.string.settings_download_location),
                 subtitle = preferences.effectiveDownloadPath,
                 onClick = { showFolderDialog = true },
             )
@@ -171,8 +173,8 @@ internal fun SettingsScreen(
         item {
             SettingSwitchCard(
                 icon = Icons.Rounded.Wifi,
-                title = "Download on Wi-Fi only",
-                subtitle = "Only download when connected to Wi-Fi.",
+                title = stringResource(R.string.settings_wifi_only),
+                subtitle = stringResource(R.string.settings_wifi_only_desc),
                 checked = preferences.wifiOnly,
                 onCheckedChange = { onEvent(SettingsEvent.WifiOnlyChanged(it)) },
             )
@@ -181,8 +183,8 @@ internal fun SettingsScreen(
         item {
             SettingSwitchCard(
                 icon = Icons.Rounded.Notifications,
-                title = "Completion notifications",
-                subtitle = "Show notification when a download completes (requires permission on Android 13+).",
+                title = stringResource(R.string.settings_notifications),
+                subtitle = stringResource(R.string.settings_notifications_desc),
                 checked = preferences.completionNotifications,
                 onCheckedChange = { onEvent(SettingsEvent.NotificationsChanged(it)) },
             )
@@ -191,8 +193,8 @@ internal fun SettingsScreen(
         item {
             SettingSwitchCard(
                 icon = Icons.Rounded.PlayCircleOutline,
-                title = "Video preview",
-                subtitle = "Stream video directly in the preview screen. Turn off to hide player and show video thumbnail.",
+                title = stringResource(R.string.settings_video_preview),
+                subtitle = stringResource(R.string.settings_video_preview_desc),
                 checked = preferences.enableOnlineVideoPreview,
                 onCheckedChange = { onEvent(SettingsEvent.OnlineVideoPreviewChanged(it)) },
             )
@@ -201,8 +203,8 @@ internal fun SettingsScreen(
         item {
             SettingSwitchCard(
                 icon = Icons.Rounded.ClosedCaption,
-                title = "Download subtitles / lyrics",
-                subtitle = "Save subtitles and lyrics (.srt) alongside media files when available.",
+                title = stringResource(R.string.settings_subtitles),
+                subtitle = stringResource(R.string.settings_subtitles_desc),
                 checked = preferences.downloadSubtitles,
                 onCheckedChange = { onEvent(SettingsEvent.DownloadSubtitlesChanged(it)) },
             )
@@ -211,8 +213,8 @@ internal fun SettingsScreen(
         item {
             SettingSwitchCard(
                 icon = Icons.Rounded.Image,
-                title = "Download video thumbnail",
-                subtitle = "Save the video thumbnail image (.jpg, .webp) alongside media files.",
+                title = stringResource(R.string.settings_thumbnails),
+                subtitle = stringResource(R.string.settings_thumbnails_desc),
                 checked = preferences.downloadThumbnails,
                 onCheckedChange = { onEvent(SettingsEvent.DownloadThumbnailsChanged(it)) },
             )
@@ -221,8 +223,8 @@ internal fun SettingsScreen(
         item {
             SettingSwitchCard(
                 icon = Icons.Rounded.Description,
-                title = "Save video description",
-                subtitle = "Save video details and description (.txt) alongside media files.",
+                title = stringResource(R.string.settings_descriptions),
+                subtitle = stringResource(R.string.settings_descriptions_desc),
                 checked = preferences.downloadDescriptions,
                 onCheckedChange = { onEvent(SettingsEvent.DownloadDescriptionsChanged(it)) },
             )
@@ -233,12 +235,12 @@ internal fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = "Default format & quality",
+                            text = stringResource(R.string.settings_default_format_quality),
                             style = MaterialTheme.typography.titleLarge,
                             color = Color.White,
                         )
                         Text(
-                            text = "Preferences used to pre-select formats on preview. You can always change this per link.",
+                            text = stringResource(R.string.settings_default_format_quality_desc),
                             style = MaterialTheme.typography.bodyMedium,
                             color = LinkLiftTextSecondary,
                         )
@@ -247,7 +249,7 @@ internal fun SettingsScreen(
                     // Section 1: Target Video Resolution
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Target video quality",
+                            text = stringResource(R.string.settings_target_video_quality),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
@@ -264,13 +266,13 @@ internal fun SettingsScreen(
                     // Section 2: Preferred Video Codec
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Preferred video codec & container",
+                            text = stringResource(R.string.settings_preferred_video_codec),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
                         )
                         Text(
-                            text = "When multiple formats match your target resolution (e.g. 1080p MP4 vs 1080p WebM).",
+                            text = stringResource(R.string.settings_preferred_video_codec_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = LinkLiftTextSecondary,
                         )
@@ -310,13 +312,13 @@ internal fun SettingsScreen(
                     // Section 3: Preferred Audio Codec
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Preferred audio codec & container",
+                            text = stringResource(R.string.settings_preferred_audio_codec),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
                         )
                         Text(
-                            text = "Default stream format when saving audio-only tracks.",
+                            text = stringResource(R.string.settings_preferred_audio_codec_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = LinkLiftTextSecondary,
                         )
@@ -356,13 +358,13 @@ internal fun SettingsScreen(
                     // Section 4: When file already exists
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "When file already exists",
+                            text = stringResource(R.string.settings_file_exists),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
                         )
                         Text(
-                            text = "Action to take when a file with the same name already exists in storage.",
+                            text = stringResource(R.string.settings_file_exists_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = LinkLiftTextSecondary,
                         )
@@ -402,13 +404,13 @@ internal fun SettingsScreen(
                     // Section 5: Playlist item limit
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Playlist item limit",
+                            text = stringResource(R.string.settings_playlist_limit),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White,
                         )
                         Text(
-                            text = "Maximum number of items to load when analyzing playlists or bulk links.",
+                            text = stringResource(R.string.settings_playlist_limit_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = LinkLiftTextSecondary,
                         )

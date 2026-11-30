@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.rjnsdev.linklift.app.R
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftError
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftSurface
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextMuted
@@ -65,7 +67,11 @@ internal fun DeleteDownloadsConfirmationDialog(
         },
         title = {
             Text(
-                text = if (count == 1) "Delete 1 download?" else "Delete $count downloads?",
+                text = if (count == 1) {
+                    stringResource(R.string.dialog_delete_title_single)
+                } else {
+                    stringResource(R.string.dialog_delete_title_multiple, count)
+                },
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,
@@ -110,7 +116,7 @@ internal fun DeleteDownloadsConfirmationDialog(
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Delete files from device",
+                                text = stringResource(R.string.dialog_delete_from_storage),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
@@ -138,7 +144,13 @@ internal fun DeleteDownloadsConfirmationDialog(
                 ),
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text(if (deleteFilesFromStorage) "Delete" else "Remove from list")
+                Text(
+                    if (deleteFilesFromStorage) {
+                        stringResource(R.string.dialog_delete_confirm)
+                    } else {
+                        stringResource(R.string.dialog_delete_remove_list)
+                    }
+                )
             }
         },
         dismissButton = {
@@ -146,7 +158,7 @@ internal fun DeleteDownloadsConfirmationDialog(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text("Cancel", color = LinkLiftTextSecondary)
+                Text(stringResource(R.string.dialog_cancel), color = LinkLiftTextSecondary)
             }
         },
     )

@@ -1,3 +1,79 @@
 <resources>
     <string name="app_name">LinkLift</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_downloads">Downloads</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Home Screen -->
+    <string name="home_search_placeholder">Paste video or audio link…</string>
+    <string name="home_analyze_button">Analyze link</string>
+    <string name="home_clear_button">Clear link</string>
+    <string name="home_paste_button">Paste</string>
+    <string name="home_supported_sources">Supported Sources</string>
+    <string name="home_supported_sources_desc">High-speed direct streams and downloads from popular platforms.</string>
+    <string name="home_supported_platforms">Supported platforms</string>
+    <string name="home_paste_media_link">Paste media link</string>
+    <string name="home_paste_media_desc">Paste a video, audio, playlist, or multiple URLs to queue them.</string>
+    <string name="home_paste_placeholder">Paste one or more links here</string>
+    <string name="home_open_playlist">Open playlist</string>
+    <string name="home_analyze_download">Analyze &amp; Download</string>
+    <string name="home_review_links">Review %1$d links</string>
+    <string name="home_links_detected">%1$d links detected</string>
+    <string name="home_playlist_detected">Playlist or channel link</string>
+    <string name="home_yt_title">YouTube</string>
+    <string name="home_yt_desc">Videos, Shorts, Playlists, Audio</string>
+    <string name="home_ig_title">Instagram</string>
+    <string name="home_ig_desc">Reels, Posts, Videos, Photos</string>
+    <string name="home_direct_title">Direct Media Links</string>
+    <string name="home_direct_desc">MP4, WebM, MP3, M4A, JPG, PNG</string>
+
+    <!-- Downloads Screen -->
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_search_placeholder">Search downloads…</string>
+    <string name="downloads_empty_title">No downloads yet</string>
+    <string name="downloads_empty_subtitle">Past media and completed files will appear here.</string>
+    <string name="downloads_select_all">Select All</string>
+    <string name="downloads_delete_selected">Delete</string>
+    <string name="downloads_clear_selection">Clear</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_file_deleted_title">File Deleted</string>
+    <string name="dialog_file_deleted_reanalyze">Re-analyze</string>
+    <string name="dialog_delete_title_single">Delete 1 download?</string>
+    <string name="dialog_delete_title_multiple">Delete %1$d downloads?</string>
+    <string name="dialog_delete_from_storage">Delete files from device</string>
+    <string name="dialog_delete_confirm">Delete</string>
+    <string name="dialog_delete_remove_list">Remove from list</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="dialog_ok">OK</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_download_location">Download location</string>
+    <string name="settings_wifi_only">Download on Wi-Fi only</string>
+    <string name="settings_wifi_only_desc">Only download when connected to Wi-Fi.</string>
+    <string name="settings_notifications">Completion notifications</string>
+    <string name="settings_notifications_desc">Show notification when a download completes (requires permission on Android 13+).</string>
+    <string name="settings_video_preview">Video preview</string>
+    <string name="settings_video_preview_desc">Stream video directly in the preview screen. Turn off to hide player and show video thumbnail.</string>
+    <string name="settings_subtitles">Download subtitles / lyrics</string>
+    <string name="settings_subtitles_desc">Save subtitles and lyrics (.srt) alongside media files when available.</string>
+    <string name="settings_thumbnails">Download video thumbnail</string>
+    <string name="settings_thumbnails_desc">Save the video thumbnail image (.jpg, .webp) alongside media files.</string>
+    <string name="settings_descriptions">Save video description</string>
+    <string name="settings_descriptions_desc">Save video details and description (.txt) alongside media files.</string>
+    <string name="settings_default_format_quality">Default format &amp; quality</string>
+    <string name="settings_default_format_quality_desc">Preferences used to pre-select formats on preview. You can always change this per link.</string>
+    <string name="settings_target_video_quality">Target video quality</string>
+    <string name="settings_preferred_video_codec">Preferred video codec &amp; container</string>
+    <string name="settings_preferred_video_codec_desc">When multiple formats match your target resolution (e.g. 1080p MP4 vs 1080p WebM).</string>
+    <string name="settings_preferred_audio_codec">Preferred audio codec &amp; container</string>
+    <string name="settings_preferred_audio_codec_desc">Default stream format when saving audio-only tracks.</string>
+    <string name="settings_file_exists">When file already exists</string>
+    <string name="settings_file_exists_desc">Action to take when a file with the same name already exists in storage.</string>
+    <string name="settings_playlist_limit">Playlist item limit</string>
+    <string name="settings_playlist_limit_desc">Maximum number of items to load when analyzing playlists or bulk links.</string>
+    <string name="settings_youtube_auth">YouTube &amp; Cookies Authentication</string>
 </resources>

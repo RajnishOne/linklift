@@ -26,6 +26,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.res.stringResource
+import com.rjnsdev.linklift.app.R
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Audiotrack
@@ -184,7 +186,7 @@ internal fun DownloadsScreen(
                         tint = LinkLiftTextSecondary,
                     )
                 },
-                placeholder = { Text("Search your downloads...") },
+                placeholder = { Text(stringResource(R.string.downloads_search_placeholder)) },
                 colors = linkFieldColors(),
             )
         }
@@ -238,13 +240,13 @@ internal fun DownloadsScreen(
                                     onClick = { selectedIds = selectedIds + visibleIds },
                                     enabled = visibleIds.any { it !in selectedIds },
                                 ) {
-                                    Text("Select all")
+                                    Text(stringResource(R.string.downloads_select_all))
                                 }
                                 TextButton(
                                     onClick = { selectedIds = emptySet() },
                                     enabled = selectedIds.isNotEmpty(),
                                 ) {
-                                    Text("Clear")
+                                    Text(stringResource(R.string.downloads_clear_selection))
                                 }
                                 TextButton(
                                     onClick = {
@@ -307,8 +309,8 @@ internal fun DownloadsScreen(
             item {
                 EmptyStateCard(
                     icon = Icons.Rounded.CloudDownload,
-                    title = "No downloads yet",
-                    subtitle = "Queue a direct file or supported platform link and it will appear here with live progress.",
+                    title = stringResource(R.string.downloads_empty_title),
+                    subtitle = stringResource(R.string.downloads_empty_subtitle),
                 )
             }
         } else {
