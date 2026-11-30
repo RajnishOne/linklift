@@ -259,6 +259,66 @@ data class MediaPreview(
     val thumbnailUrl: String? = null,
 )
 
+data class MergeDownloadRequest(
+    val jobId: String,
+    val sourceUrl: String,
+    val title: String,
+    val description: String,
+    val outputFileName: String,
+    val mimeType: String,
+    val videoUrl: String,
+    val videoExt: String,
+    val videoHeaders: Map<String, String> = emptyMap(),
+    val videoSize: Long = 0L,
+    val audioUrl: String,
+    val audioExt: String,
+    val audioHeaders: Map<String, String> = emptyMap(),
+    val audioSize: Long = 0L,
+    val subfolder: String? = null,
+    val isPriority: Boolean = false,
+    val conflictBehavior: String? = null,
+    val subtitleUrl: String? = null,
+    val subtitleExt: String? = null,
+    val downloadSubtitles: Boolean = false,
+    val thumbnailUrl: String? = null,
+    val downloadThumbnails: Boolean = false,
+    val videoDescription: String? = null,
+    val downloadDescriptions: Boolean = false,
+)
+
+sealed interface DownloadId {
+    data class System(val id: Long) : DownloadId {
+        override fun toString(): String = id.toString()
+    }
+
+    data class Merge(val jobId: String) : DownloadId {
+        override fun toString(): String = jobId
+    }
+
+    val numericId: Long
+        get() = when (this) {
+            is System -> id
+            is Merge -> com.rjnsdev.linklift.app.util.mergeJobToDownloadId(jobId)
+        }
+
+    companion object {
+        fun fromLong(value: Long): DownloadId =
+            if (com.rjnsdev.linklift.app.util.isMergeJobDownloadId(value)) {
+                val matched = MergeJobStore.snapshot().values.firstOrNull {
+                    com.rjnsdev.linklift.app.util.mergeJobToDownloadId(it.id) == value
+                }
+                if (matched != null) Merge(matched.id) else Merge(value.toString())
+            } else {
+                System(value)
+            }
+
+        fun fromString(str: String): DownloadId {
+            val longVal = str.toLongOrNull()
+            return if (longVal != null && longVal > 0) System(longVal) else Merge(str)
+        }
+    }
+}
+
 data class DownloadEntry(
     val id: Long,
     val title: String,

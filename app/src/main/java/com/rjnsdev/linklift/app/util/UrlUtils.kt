@@ -224,3 +224,95 @@ internal fun isYouTubeAuthRequired(isYt: Boolean, hasCookies: Boolean, errMsg: S
         errMsg.contains("Sign in with", ignoreCase = true) ||
         (errMsg.contains("cookie", ignoreCase = true) && errMsg.contains("expired", ignoreCase = true))
 }
+
+internal fun fallbackMimeType(url: String, kind: MediaKind): String {
+    val extension = android.webkit.MimeTypeMap.getFileExtensionFromUrl(url)
+        ?.lowercase(Locale.ROOT)
+        .orEmpty()
+    val mappedMime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+    if (!mappedMime.isNullOrBlank()) {
+        return mappedMime
+    }
+
+    return when (kind) {
+        MediaKind.Video -> "video/mp4"
+        MediaKind.Image -> "image/jpeg"
+        MediaKind.Audio -> "audio/mpeg"
+        MediaKind.Unknown -> "application/octet-stream"
+    }
+}
+
+internal const val INSTAGRAM_WEB_APP_ID = "936619743392459"
+
+internal fun shortenUrlForDisplay(url: String): String {
+    val cleaned = url.removePrefix("https://").removePrefix("http://").removePrefix("www.")
+    return if (cleaned.length > 80) cleaned.take(77) + "..." else cleaned
+}
+
+internal fun normalizedHost(url: String): String {
+    val host = Uri.parse(url).host.orEmpty().lowercase(Locale.ROOT).removePrefix("www.")
+    return if (host.contains("youtube") || host == "youtu.be") "Video Link" else host
+}
+
+internal fun platformLabel(host: String): String {
+    return when {
+        host.contains("youtube") || host == "youtu.be" || host == "Video Link" -> "Video Link"
+        host.contains("instagram") || host == "instagr.am" -> "Instagram"
+        host.contains("reddit") || host == "redd.it" -> "Reddit"
+        host.contains("pinterest") || host.contains("pinimg") || host == "pin.it" -> "Pinterest"
+        host.contains("twitch") -> "Twitch"
+        host.contains("streamable") -> "Streamable"
+        host.contains("imgur") -> "Imgur"
+        host.contains("soundcloud") -> "SoundCloud"
+        host.contains("dailymotion") || host == "dai.ly" -> "Dailymotion"
+        host.contains("rumble") -> "Rumble"
+        host.contains("drive.google") -> "Google Drive"
+        host.isBlank() -> "Web page"
+        else -> host.substringBefore(".").replaceFirstChar { char ->
+            if (char.isLowerCase()) char.titlecase(Locale.ROOT) else char.toString()
+        }
+    }
+}
+
+internal fun platformLabelFromResolver(platform: String?): String {
+    val normalized = platform.orEmpty().trim()
+    if (normalized.isBlank()) return "Link"
+    return when {
+        normalized.contains("youtube", ignoreCase = true) -> "YouTube"
+        normalized.contains("instagram", ignoreCase = true) -> "Instagram"
+        else -> normalized.replaceFirstChar { char ->
+            if (char.isLowerCase()) char.titlecase(Locale.ROOT) else char.toString()
+        }
+    }
+}
+
+internal fun sanitizedPageTitle(title: String?): String? {
+    val cleaned = title
+        ?.trim()
+        ?.replace(Regex("""\s+[|\-–]\s+(Instagram|Reddit|Pinterest)$""", RegexOption.IGNORE_CASE), "")
+        ?.replace(Regex("""\s+[|\-–]\s+Watch on Pinterest$""", RegexOption.IGNORE_CASE), "")
+    return cleaned?.takeIf { it.isNotBlank() }
+}
+
+internal fun normalizeCandidateUrl(pageUrl: String, rawMediaUrl: String): String {
+    var cleaned = rawMediaUrl
+        .trim()
+        .trim('"', '\'')
+        .replace("\\u002F", "/")
+        .replace("\\u002f", "/")
+        .replace("\\/", "/")
+        .replace("\\u003A", ":")
+        .replace("\\u003a", ":")
+        .replace("\\u0026", "&")
+        .replace("\\u0026amp;", "&")
+        .replace("&amp;", "&")
+
+    if (cleaned.startsWith("//")) {
+        cleaned = "${Uri.parse(pageUrl).scheme ?: "https"}:$cleaned"
+    }
+
+    return runCatching { URI(pageUrl).resolve(cleaned).toString() }
+        .getOrDefault(cleaned)
+}
+
+
