@@ -450,7 +450,11 @@ internal fun BatchScreen(
                 }
             }
 
-            itemsIndexed(batch.entries) { index, entry ->
+            itemsIndexed(
+                items = batch.entries,
+                // Index prefix keeps keys unique: pasted/playlist entries may repeat a URL.
+                key = { index, entry -> "$index-${entry.sourceUrl}" },
+            ) { index, entry ->
                 BatchEntryRow(
                     entry = entry,
                     isChecked = index in selected,
@@ -461,13 +465,13 @@ internal fun BatchScreen(
         }
 
         // Sticky bottom download pill when scrolled past top controls
-        val showStickyBar = remember {
-            derivedStateOf {
-                listState.firstVisibleItemIndex > 3 && selectedCount > 0 && !isProcessing
-            }
+        // Only the scroll position is snapshot state; selectedCount / isProcessing are plain
+        // values, so they're combined outside derivedStateOf to always use the latest values.
+        val scrolledPastControls by remember {
+            derivedStateOf { listState.firstVisibleItemIndex > 3 }
         }
         AnimatedVisibility(
-            visible = showStickyBar.value,
+            visible = scrolledPastControls && selectedCount > 0 && !isProcessing,
             enter = fadeIn() + slideInVertically { it / 2 },
             exit = fadeOut() + slideOutVertically { it / 2 },
             modifier = Modifier

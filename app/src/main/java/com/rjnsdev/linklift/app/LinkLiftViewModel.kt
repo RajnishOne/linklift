@@ -11,14 +11,11 @@ import com.rjnsdev.linklift.app.util.FileConflictResolution
 
 import android.app.Application
 import android.app.DownloadManager
-import android.content.Context
-import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.SystemClock
-import android.util.Patterns
 import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
 import android.widget.Toast
@@ -27,40 +24,30 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.chaquo.python.Python
-import com.chaquo.python.android.AndroidPlatform
 import com.rjnsdev.linklift.app.util.CookieHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.FormBody
-import okhttp3.OkHttpClient
+import com.rjnsdev.linklift.app.util.HttpClients
 import okhttp3.Request
 import org.jsoup.Jsoup
 import org.json.JSONObject
 import java.io.File
-import java.net.URI
-import java.text.SimpleDateFormat
-import java.util.Collections
-import java.util.Date
 import java.util.Locale
 import com.rjnsdev.linklift.app.util.buildSafeFileName
 import com.rjnsdev.linklift.app.util.chooseFormatForPreset
@@ -92,7 +79,7 @@ private const val INSTAGRAM_WEB_APP_ID = "936619743392459"
 
 class LinkLiftViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
-    private val okHttpClient = OkHttpClient.Builder().followRedirects(true).followSslRedirects(true).build()
+    private val okHttpClient = HttpClients.shared
     private val pythonMediaResolver = PythonMediaResolver(appContext)
     private val youTubeExtractor = YouTubeExtractor(appContext, pythonMediaResolver)
     private val instagramExtractor = InstagramExtractor(appContext, okHttpClient, pythonMediaResolver)
@@ -2123,6 +2110,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                         playlistItemLimit = PlaylistItemLimit.fromStorageKey(prefs[PreferenceKeys.playlistItemLimit]),
                     )
                 }
+                // The mapping reads the cookie file (CookieHelper); keep it off the main thread.
+                .flowOn(Dispatchers.IO)
                 .collect { settings ->
                     _uiState.update { state ->
                         state.copy(
@@ -2178,15 +2167,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         if (!pythonHandled) {
             return inspectMediaUrl(url)
         }
-        return youTubeExtractor.resolveWithPythonOrFallback(url) { inspectMediaUrl(it) }
-    }
-
-    private fun invokePythonResolver(url: String): MediaPreview? {
-        return youTubeExtractor.invokePythonResolver(url)
-    }
-
-    private fun ensurePythonStarted() {
-        youTubeExtractor.ensurePythonStarted()
+        return youTubeExtractor.resolveWithPython(url)
     }
 
     private suspend fun inspectHtmlPage(
@@ -2462,36 +2443,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         return values.firstOrNull { !it.isNullOrBlank() }?.trim()
     }
 
-    private fun stripQueryParameters(url: String): String {
-        return runCatching {
-            val uri = URI(url)
-            URI(uri.scheme, uri.authority, uri.path, null, null).toString()
-        }.getOrDefault(url.substringBefore("?"))
-    }
-
     private fun normalizedHost(url: String): String {
         val host = Uri.parse(url).host.orEmpty().lowercase(Locale.ROOT).removePrefix("www.")
         return if (host.contains("youtube") || host == "youtu.be") "Video Link" else host
-    }
-
-    private fun platformLabel(host: String): String {
-        return when {
-            host.contains("youtube") || host == "youtu.be" || host == "Video Link" -> "Video Link"
-            host.contains("instagram") || host == "instagr.am" -> "Instagram"
-            host.contains("reddit") || host == "redd.it" -> "Reddit"
-            host.contains("pinterest") || host.contains("pinimg") || host == "pin.it" -> "Pinterest"
-            host.contains("twitch") -> "Twitch"
-            host.contains("streamable") -> "Streamable"
-            host.contains("imgur") -> "Imgur"
-            host.contains("soundcloud") -> "SoundCloud"
-            host.contains("dailymotion") || host == "dai.ly" -> "Dailymotion"
-            host.contains("rumble") -> "Rumble"
-            host.contains("drive.google") -> "Google Drive"
-            host.isBlank() -> "Web page"
-            else -> host.substringBefore(".").replaceFirstChar { char ->
-                if (char.isLowerCase()) char.titlecase(Locale.ROOT) else char.toString()
-            }
-        }
     }
 
     private fun sanitizedPageTitle(title: String?): String? {
@@ -2502,27 +2456,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         return cleaned?.takeIf { it.isNotBlank() }
     }
 
-    private fun instagramDescription(pageUrl: String): String = instagramExtractor.instagramDescription(pageUrl)
-
-    private fun isInstagramReelUrl(pageUrl: String): Boolean = instagramExtractor.isInstagramReelUrl(pageUrl)
-
     private fun isInstagramHost(url: String): Boolean = instagramExtractor.isInstagramHost(url)
 
     private fun shouldTryPythonResolver(url: String): Boolean = isYtDlpSupportedHost(url)
-
-    private fun platformLabelFromResolver(platform: String?): String {
-        val normalized = platform.orEmpty().trim()
-        if (normalized.isBlank()) return "Link"
-        return when {
-            normalized.contains("youtube", ignoreCase = true) -> "YouTube"
-            normalized.contains("instagram", ignoreCase = true) -> "Instagram"
-            else -> normalized.replaceFirstChar { char ->
-                if (char.isLowerCase()) char.titlecase(Locale.ROOT) else char.toString()
-            }
-        }
-    }
-
-    private fun instagramShortcode(pageUrl: String): String? = instagramExtractor.instagramShortcode(pageUrl)
 
     private fun isLikelyHtml(
         mimeType: String,
@@ -2540,20 +2476,24 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             MediaKind.Video,
             -> runCatching {
                 val retriever = android.media.MediaMetadataRetriever()
-                retriever.setDataSource(url, emptyMap())
-                val title = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE)
-                val durationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
-                    ?.toLongOrNull()
-                val width = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
-                    ?.toIntOrNull()
-                val height = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-                    ?.toIntOrNull()
-                retriever.release()
-                RemoteMetadata(
-                    title = title,
-                    durationMs = durationMs,
-                    resolution = if (width != null && height != null) "${width}x$height" else null,
-                )
+                try {
+                    retriever.setDataSource(url, emptyMap())
+                    val title = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE)
+                    val durationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                        ?.toLongOrNull()
+                    val width = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                        ?.toIntOrNull()
+                    val height = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                        ?.toIntOrNull()
+                    RemoteMetadata(
+                        title = title,
+                        durationMs = durationMs,
+                        resolution = if (width != null && height != null) "${width}x$height" else null,
+                    )
+                } finally {
+                    // Always free the native retriever, even when setDataSource/extract throws.
+                    runCatching { retriever.release() }
+                }
             }.getOrDefault(RemoteMetadata())
             MediaKind.Unknown -> RemoteMetadata()
         }
@@ -2733,10 +2673,6 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             DownloadManager.STATUS_SUCCESSFUL -> "Saved to ${defaultDownloadLocation(subfolder)}"
             else -> "Download failed (reason $reason)"
         }
-    }
-
-    private fun bestFileName(url: String, mimeType: String): String {
-        return buildSafeFileName(null, null, fallbackUrl = url, mimeType = mimeType)
     }
 
     fun defaultDownloadLocation(subfolder: String? = null): String {

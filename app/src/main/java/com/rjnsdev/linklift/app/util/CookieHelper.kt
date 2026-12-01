@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import java.io.File
 import java.io.InputStream
-import java.io.OutputStream
 
 /**
  * Manages the local Netscape cookies file (`youtube_cookies.txt`) stored in app-private sandbox.
@@ -53,9 +52,43 @@ object CookieHelper {
         "SSID",
     )
 
-    fun hasValidCookies(context: Context): Boolean {
-        val file = getCookieFile(context)
+    /** Last scan result keyed by the file's (path, lastModified, length); see [hasValidCookies]. */
+    private data class CookieStatusCache(
+        val path: String,
+        val lastModified: Long,
+        val length: Long,
+        val valid: Boolean,
+    )
+
+    @Volatile
+    private var statusCache: CookieStatusCache? = null
+
+    /**
+     * Whether the cookie file contains a YouTube auth cookie. The file scan is cached and only
+     * repeated when the file's size or modification time changes, so frequent callers (settings
+     * flow, video player) only pay for a stat instead of reading the file.
+     */
+    fun hasValidCookies(context: Context): Boolean = hasValidCookies(getCookieFile(context))
+
+    internal fun hasValidCookies(file: File): Boolean {
         if (!file.exists() || file.length() == 0L) return false
+        val lastModified = file.lastModified()
+        val length = file.length()
+        statusCache?.let { cached ->
+            if (cached.path == file.absolutePath && cached.lastModified == lastModified && cached.length == length) {
+                return cached.valid
+            }
+        }
+        val valid = scanForAuthCookies(file)
+        statusCache = CookieStatusCache(file.absolutePath, lastModified, length, valid)
+        return valid
+    }
+
+    private fun invalidateStatusCache() {
+        statusCache = null
+    }
+
+    private fun scanForAuthCookies(file: File): Boolean {
         return runCatching {
             file.useLines { lines ->
                 lines.any { line ->
@@ -76,6 +109,7 @@ object CookieHelper {
     }
 
     fun clearCookies(context: Context): Boolean {
+        invalidateStatusCache()
         val file = getCookieFile(context)
         return if (file.exists()) file.delete() else true
     }
@@ -160,6 +194,7 @@ object CookieHelper {
 
         val file = getCookieFile(context)
         file.writeText(contentToWrite)
+        invalidateStatusCache()
         count
     }
 
@@ -171,24 +206,5 @@ object CookieHelper {
             ?: throw IllegalArgumentException("Could not open selected file")
         val content = stream.use { it.bufferedReader().readText() }
         importFromText(context, content).getOrThrow()
-    }
-
-    /**
-     * Exports current cookies content as text.
-     */
-    fun exportCookies(context: Context): String? {
-        val file = getCookieFile(context)
-        return if (file.exists() && file.length() > 0) file.readText() else null
-    }
-
-    /**
-     * Exports cookies to a user-selected SAF Uri.
-     */
-    fun exportToUri(context: Context, targetUri: Uri): Result<Unit> = runCatching {
-        val content = exportCookies(context)
-            ?: throw IllegalStateException("No cookies available to export")
-        val out: OutputStream = context.contentResolver.openOutputStream(targetUri)
-            ?: throw IllegalArgumentException("Could not open destination file")
-        out.use { it.bufferedWriter().write(content) }
     }
 }
