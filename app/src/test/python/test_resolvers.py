@@ -1,3 +1,4 @@
+import json
 import os
 import sys
 import tempfile
@@ -538,6 +539,44 @@ class TestGenericMediaResolver(unittest.TestCase):
 
             resolve_playlist("https://www.youtube.com/playlist?list=PL123", max_items="invalid")
             self.assertEqual(captured_options[-1]["playlistend"], 1000)
+
+    def test_resolve_playlist_unlimited_with_entries(self):
+        # Regression: "Unlimited" (max_items <= 0) made max_items_int None, and the
+        # entry loop crashed on `len(out_entries) >= None` for any non-empty playlist.
+        from unittest.mock import patch
+        from generic_media_resolver import resolve_playlist
+
+        entries = [
+            {"id": f"vid{i:02d}", "url": f"https://www.youtube.com/watch?v=vid{i:02d}",
+             "title": f"Video {i}", "duration": 60}
+            for i in range(12)
+        ]
+
+        class MockYDL:
+            def __init__(self, opts):
+                self.opts = opts
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def extract_info(self, url, download=False):
+                return {"_type": "playlist", "title": "Mock", "playlist_count": 12,
+                        "extractor_key": "YoutubeTab", "entries": list(entries)}
+
+        with patch("generic_media_resolver.YoutubeDL", MockYDL):
+            for unlimited in (0, -1):
+                payload = json.loads(resolve_playlist("https://www.youtube.com/playlist?list=PL123", max_items=unlimited))
+                self.assertTrue(payload["is_playlist"])
+                self.assertEqual(payload["returned_count"], 12)
+                self.assertFalse(payload["truncated"])
+                self.assertTrue(all(e["source_url"] for e in payload["entries"]))
+
+            limited = json.loads(resolve_playlist("https://www.youtube.com/playlist?list=PL123", max_items=5))
+            self.assertEqual(limited["returned_count"], 5)
+            self.assertTrue(limited["truncated"])
 
 
 class TestInstagramResolver(unittest.TestCase):
