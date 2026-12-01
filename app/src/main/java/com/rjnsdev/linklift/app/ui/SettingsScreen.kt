@@ -84,24 +84,7 @@ import java.util.Locale
 @Composable
 internal fun SettingsScreen(
     preferences: UserPreferences,
-    onWifiOnlyChanged: (Boolean) -> Unit,
-    onNotificationsChanged: (Boolean) -> Unit,
-    onOnlineVideoPreviewChanged: (Boolean) -> Unit,
-    onPreferredPresetChanged: (QualityPreset) -> Unit,
-    onPreferredVideoFormatChanged: (VideoFormatPreference) -> Unit,
-    onPreferredAudioFormatChanged: (AudioFormatPreference) -> Unit,
-    onFileConflictBehaviorChanged: (FileConflictBehavior) -> Unit = {},
-    onDownloadSubtitlesChanged: (Boolean) -> Unit = {},
-    onDownloadThumbnailsChanged: (Boolean) -> Unit = {},
-    onDownloadDescriptionsChanged: (Boolean) -> Unit = {},
-    onPlaylistItemLimitChanged: (PlaylistItemLimit) -> Unit = {},
-    onSignInYouTube: () -> Unit,
-    onImportCookiesFile: () -> Unit,
-    onImportCookiesClipboard: () -> Unit,
-    onClearYouTubeCookies: () -> Unit,
-    onDefaultSubfolderChanged: (String) -> Unit,
-    onCreateSubfolder: (String) -> Unit,
-    onDeleteSubfolder: (String) -> Unit,
+    onEvent: (SettingsEvent) -> Unit,
 ) {
     var showHelpDialog by remember { mutableStateOf(false) }
     var showFolderDialog by remember { mutableStateOf(false) }
@@ -111,9 +94,9 @@ internal fun SettingsScreen(
             title = "Default Download Location",
             selectedSubfolder = preferences.downloadSubfolder,
             availableSubfolders = preferences.customSubfolders,
-            onSelectSubfolder = onDefaultSubfolderChanged,
-            onCreateSubfolder = onCreateSubfolder,
-            onDeleteSubfolder = onDeleteSubfolder,
+            onSelectSubfolder = { onEvent(SettingsEvent.DefaultSubfolderChanged(it)) },
+            onCreateSubfolder = { onEvent(SettingsEvent.CreateSubfolder(it)) },
+            onDeleteSubfolder = { onEvent(SettingsEvent.DeleteSubfolder(it)) },
             onDismissRequest = { showFolderDialog = false },
         )
     }
@@ -170,10 +153,10 @@ internal fun SettingsScreen(
             YouTubeAuthSettingCard(
                 hasCookies = preferences.hasYouTubeCookies,
                 lastModified = preferences.youtubeCookiesLastModified,
-                onSignInClick = onSignInYouTube,
-                onImportFileClick = onImportCookiesFile,
-                onImportClipboardClick = onImportCookiesClipboard,
-                onClearClick = onClearYouTubeCookies,
+                onSignInClick = { onEvent(SettingsEvent.SignInYouTube) },
+                onImportFileClick = { onEvent(SettingsEvent.ImportCookiesFile) },
+                onImportClipboardClick = { onEvent(SettingsEvent.ImportCookiesClipboard) },
+                onClearClick = { onEvent(SettingsEvent.ClearYouTubeCookies) },
                 onHelpClick = { showHelpDialog = true },
             )
         }
@@ -193,7 +176,7 @@ internal fun SettingsScreen(
                 title = "Download on Wi-Fi only",
                 subtitle = "Only download when connected to Wi-Fi.",
                 checked = preferences.wifiOnly,
-                onCheckedChange = onWifiOnlyChanged,
+                onCheckedChange = { onEvent(SettingsEvent.WifiOnlyChanged(it)) },
             )
         }
 
@@ -203,7 +186,7 @@ internal fun SettingsScreen(
                 title = "Completion notifications",
                 subtitle = "Show notification when a download completes (requires permission on Android 13+).",
                 checked = preferences.completionNotifications,
-                onCheckedChange = onNotificationsChanged,
+                onCheckedChange = { onEvent(SettingsEvent.NotificationsChanged(it)) },
             )
         }
 
@@ -213,7 +196,7 @@ internal fun SettingsScreen(
                 title = "Video preview",
                 subtitle = "Stream video directly in the preview screen. Turn off to hide player and show video thumbnail.",
                 checked = preferences.enableOnlineVideoPreview,
-                onCheckedChange = onOnlineVideoPreviewChanged,
+                onCheckedChange = { onEvent(SettingsEvent.OnlineVideoPreviewChanged(it)) },
             )
         }
 
@@ -223,7 +206,7 @@ internal fun SettingsScreen(
                 title = "Download subtitles / lyrics",
                 subtitle = "Save subtitles and lyrics (.srt) alongside media files when available.",
                 checked = preferences.downloadSubtitles,
-                onCheckedChange = onDownloadSubtitlesChanged,
+                onCheckedChange = { onEvent(SettingsEvent.DownloadSubtitlesChanged(it)) },
             )
         }
 
@@ -233,7 +216,7 @@ internal fun SettingsScreen(
                 title = "Download video thumbnail",
                 subtitle = "Save the video thumbnail image (.jpg, .webp) alongside media files.",
                 checked = preferences.downloadThumbnails,
-                onCheckedChange = onDownloadThumbnailsChanged,
+                onCheckedChange = { onEvent(SettingsEvent.DownloadThumbnailsChanged(it)) },
             )
         }
 
@@ -243,7 +226,7 @@ internal fun SettingsScreen(
                 title = "Save video description",
                 subtitle = "Save video details and description (.txt) alongside media files.",
                 checked = preferences.downloadDescriptions,
-                onCheckedChange = onDownloadDescriptionsChanged,
+                onCheckedChange = { onEvent(SettingsEvent.DownloadDescriptionsChanged(it)) },
             )
         }
 
@@ -275,7 +258,7 @@ internal fun SettingsScreen(
                             PresetRow(
                                 preset = preset,
                                 isSelected = preferences.preferredQuality == preset,
-                                onClick = { onPreferredPresetChanged(preset) },
+                                onClick = { onEvent(SettingsEvent.PreferredPresetChanged(preset)) },
                             )
                         }
                     }
@@ -300,7 +283,7 @@ internal fun SettingsScreen(
                             VideoFormatPreference.entries.forEach { pref ->
                                 val isSelected = preferences.preferredVideoFormat == pref
                                 Surface(
-                                    onClick = { onPreferredVideoFormatChanged(pref) },
+                                    onClick = { onEvent(SettingsEvent.PreferredVideoFormatChanged(pref)) },
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (isSelected) Color.White.copy(alpha = 0.15f) else LinkLiftCard.copy(alpha = 0.6f),
@@ -346,7 +329,7 @@ internal fun SettingsScreen(
                             AudioFormatPreference.entries.forEach { pref ->
                                 val isSelected = preferences.preferredAudioFormat == pref
                                 Surface(
-                                    onClick = { onPreferredAudioFormatChanged(pref) },
+                                    onClick = { onEvent(SettingsEvent.PreferredAudioFormatChanged(pref)) },
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (isSelected) Color.White.copy(alpha = 0.15f) else LinkLiftCard.copy(alpha = 0.6f),
@@ -392,7 +375,7 @@ internal fun SettingsScreen(
                             FileConflictBehavior.entries.forEach { pref ->
                                 val isSelected = preferences.fileConflictBehavior == pref
                                 Surface(
-                                    onClick = { onFileConflictBehaviorChanged(pref) },
+                                    onClick = { onEvent(SettingsEvent.FileConflictBehaviorChanged(pref)) },
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (isSelected) Color.White.copy(alpha = 0.15f) else LinkLiftCard.copy(alpha = 0.6f),
@@ -438,7 +421,7 @@ internal fun SettingsScreen(
                             PlaylistItemLimit.entries.forEach { pref ->
                                 val isSelected = preferences.playlistItemLimit == pref
                                 Surface(
-                                    onClick = { onPlaylistItemLimitChanged(pref) },
+                                    onClick = { onEvent(SettingsEvent.PlaylistItemLimitChanged(pref)) },
                                     modifier = Modifier.weight(
                                         if (pref == PlaylistItemLimit.Unlimited) 1.65f else 1f
                                     ),

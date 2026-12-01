@@ -4,6 +4,7 @@ import com.rjnsdev.linklift.app.extractor.YouTubeExtractor
 import com.rjnsdev.linklift.app.extractor.InstagramExtractor
 import com.rjnsdev.linklift.app.extractor.PythonMediaResolver
 import com.rjnsdev.linklift.app.extractor.ExtractedPageMedia
+import com.rjnsdev.linklift.app.ui.SettingsEvent
 import com.rjnsdev.linklift.app.util.FileConflictResolver
 import com.rjnsdev.linklift.app.util.FileConflictResolution
 
@@ -1693,6 +1694,45 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
+    }
+
+    fun onSettingsEvent(
+        event: SettingsEvent,
+        onSignInYouTube: () -> Unit = {},
+        onImportCookiesFile: () -> Unit = {},
+        clipboardTextProvider: () -> String? = { null },
+    ) {
+        when (event) {
+            is SettingsEvent.WifiOnlyChanged -> updateWifiOnly(event.enabled)
+            is SettingsEvent.NotificationsChanged -> updateCompletionNotifications(event.enabled)
+            is SettingsEvent.OnlineVideoPreviewChanged -> updateOnlineVideoPreview(event.enabled)
+            is SettingsEvent.PreferredPresetChanged -> updatePreferredQuality(event.preset)
+            is SettingsEvent.PreferredVideoFormatChanged -> updatePreferredVideoFormat(event.format)
+            is SettingsEvent.PreferredAudioFormatChanged -> updatePreferredAudioFormat(event.format)
+            is SettingsEvent.FileConflictBehaviorChanged -> updateFileConflictBehavior(event.behavior)
+            is SettingsEvent.DownloadSubtitlesChanged -> updateDownloadSubtitles(event.enabled)
+            is SettingsEvent.DownloadThumbnailsChanged -> updateDownloadThumbnails(event.enabled)
+            is SettingsEvent.DownloadDescriptionsChanged -> updateDownloadDescriptions(event.enabled)
+            is SettingsEvent.PlaylistItemLimitChanged -> updatePlaylistItemLimit(event.limit)
+            SettingsEvent.SignInYouTube -> onSignInYouTube()
+            SettingsEvent.ImportCookiesFile -> onImportCookiesFile()
+            SettingsEvent.ImportCookiesClipboard -> {
+                val clipText = clipboardTextProvider().orEmpty()
+                if (clipText.isNotBlank()) {
+                    importCookiesFromText(clipText)
+                } else {
+                    showMessage("Clipboard is empty")
+                }
+            }
+            SettingsEvent.ClearYouTubeCookies -> clearYouTubeCookies()
+            is SettingsEvent.DefaultSubfolderChanged -> updateDefaultSubfolder(event.subfolder)
+            is SettingsEvent.CreateSubfolder -> addCustomSubfolder(event.name)
+            is SettingsEvent.DeleteSubfolder -> removeCustomSubfolder(event.name)
+        }
+    }
+
+    fun onSettingsEvent(event: SettingsEvent) {
+        onSettingsEvent(event, {}, {}, { null })
     }
 
     /**

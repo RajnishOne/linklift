@@ -252,35 +252,20 @@ internal fun LinkLiftRoot(
                         )
                         AppScreen.Settings -> SettingsScreen(
                             preferences = uiState.settings,
-                            onWifiOnlyChanged = viewModel::updateWifiOnly,
-                            onNotificationsChanged = viewModel::updateCompletionNotifications,
-                            onOnlineVideoPreviewChanged = viewModel::updateOnlineVideoPreview,
-                            onPreferredPresetChanged = viewModel::updatePreferredQuality,
-                            onPreferredVideoFormatChanged = viewModel::updatePreferredVideoFormat,
-                            onPreferredAudioFormatChanged = viewModel::updatePreferredAudioFormat,
-                            onFileConflictBehaviorChanged = viewModel::updateFileConflictBehavior,
-                            onDownloadSubtitlesChanged = viewModel::updateDownloadSubtitles,
-                            onDownloadThumbnailsChanged = viewModel::updateDownloadThumbnails,
-                            onDownloadDescriptionsChanged = viewModel::updateDownloadDescriptions,
-                            onPlaylistItemLimitChanged = viewModel::updatePlaylistItemLimit,
-                            onSignInYouTube = {
-                                youTubeAuthLauncher.launch(YouTubeAuthActivity.createIntent(context))
+                            onEvent = { event ->
+                                viewModel.onSettingsEvent(
+                                    event = event,
+                                    onSignInYouTube = {
+                                        youTubeAuthLauncher.launch(YouTubeAuthActivity.createIntent(context))
+                                    },
+                                    onImportCookiesFile = {
+                                        importCookiesFileLauncher.launch(arrayOf("text/plain", "*/*"))
+                                    },
+                                    clipboardTextProvider = {
+                                        clipboardManager.getText()?.text
+                                    },
+                                )
                             },
-                            onImportCookiesFile = {
-                                importCookiesFileLauncher.launch(arrayOf("text/plain", "*/*"))
-                            },
-                            onImportCookiesClipboard = {
-                                val clipText = clipboardManager.getText()?.text.orEmpty()
-                                if (clipText.isNotBlank()) {
-                                    viewModel.importCookiesFromText(clipText)
-                                } else {
-                                    viewModel.showMessage("Clipboard is empty")
-                                }
-                            },
-                            onClearYouTubeCookies = viewModel::clearYouTubeCookies,
-                            onDefaultSubfolderChanged = viewModel::updateDefaultSubfolder,
-                            onCreateSubfolder = viewModel::addCustomSubfolder,
-                            onDeleteSubfolder = viewModel::removeCustomSubfolder,
                         )
                     }
                 }
