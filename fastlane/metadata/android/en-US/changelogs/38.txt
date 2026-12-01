@@ -1,0 +1,5 @@
+- Fixed YouTube playlists failing with "Unable to read that playlist" when the item limit is Unlimited (default)
+- Restored full YouTube quality list: 1080p+, audio-only and MP3
+- Batch: floating Download button now shows after selecting items in large playlists
+- Lighter networking, cookie checks and download notifications
+- Smaller APK; download history moved to a database; code cleanup
