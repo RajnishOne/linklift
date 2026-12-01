@@ -1,6 +1,16 @@
 import os
+import sys
 import tempfile
 import unittest
+
+# These tests live outside the Chaquopy source set so they are not packaged into the APK.
+# Make the app's resolver modules importable when run from the repo:
+#   python3 app/src/test/python/test_resolvers.py
+sys.path.insert(
+    0,
+    os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "main", "python")),
+)
+
 from generic_media_resolver import (
     _clean_yt_dlp_error,
     _kind_from_entry,

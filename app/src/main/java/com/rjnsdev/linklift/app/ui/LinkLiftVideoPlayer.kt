@@ -105,7 +105,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import okhttp3.OkHttpClient
+import com.rjnsdev.linklift.app.util.HttpClients
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -180,12 +180,8 @@ fun LinkLiftVideoPlayer(
             }
         }
 
-        val okHttpClient = OkHttpClient.Builder()
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .build()
 
-        val okHttpDataSourceFactory = OkHttpDataSource.Factory(okHttpClient).apply {
+        val okHttpDataSourceFactory = OkHttpDataSource.Factory(HttpClients.shared).apply {
             setUserAgent(effectiveUserAgent)
             if (sanitizedHeaders.isNotEmpty()) {
                 setDefaultRequestProperties(sanitizedHeaders)
@@ -236,13 +232,9 @@ fun LinkLiftVideoPlayer(
                     android.util.Log.w("LinkLiftVideoPlayer", "Audio merge failed; falling back to video-only preview")
                     val fallbackSource = exoPlayer.mediaMetadata.let {
                         val videoItem = MediaItem.fromUri(mediaUri)
-                        val okHttpClient = OkHttpClient.Builder()
-                            .followRedirects(true)
-                            .followSslRedirects(true)
-                            .build()
                         val extractionUserAgent = httpHeaders.entries
                             .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
-                        val okHttpFactory = OkHttpDataSource.Factory(okHttpClient).apply {
+                        val okHttpFactory = OkHttpDataSource.Factory(HttpClients.shared).apply {
                             setUserAgent(extractionUserAgent ?: linkLiftUserAgent)
                         }
                         val defaultFactory = DefaultDataSource.Factory(

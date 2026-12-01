@@ -20,7 +20,6 @@ import android.media.MediaMuxer
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.os.Environment
 import android.os.IBinder
 import android.provider.MediaStore
@@ -39,14 +38,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
+import com.rjnsdev.linklift.app.util.HttpClients
 import okhttp3.Request
 import okhttp3.Response
 import java.io.File
@@ -80,29 +78,6 @@ class MergeDownloadService : Service() {
         const val ACTION_CANCEL_MERGE = "com.rjnsdev.linklift.action.MERGE_CANCEL"
 
         const val EXTRA_JOB_ID = "job_id"
-        const val EXTRA_VIDEO_URL = "video_url"
-        const val EXTRA_VIDEO_EXT = "video_ext"
-        const val EXTRA_VIDEO_HEADERS = "video_headers"
-        const val EXTRA_VIDEO_SIZE = "video_size"
-        const val EXTRA_AUDIO_URL = "audio_url"
-        const val EXTRA_AUDIO_EXT = "audio_ext"
-        const val EXTRA_AUDIO_HEADERS = "audio_headers"
-        const val EXTRA_AUDIO_SIZE = "audio_size"
-        const val EXTRA_OUTPUT_FILENAME = "output_filename"
-        const val EXTRA_TITLE = "title"
-        const val EXTRA_DESCRIPTION = "description"
-        const val EXTRA_SOURCE_URL = "source_url"
-        const val EXTRA_MIME_TYPE = "mime_type"
-        const val EXTRA_SUBFOLDER = "subfolder"
-        const val EXTRA_IS_PRIORITY = "is_priority"
-        const val EXTRA_CONFLICT_BEHAVIOR = "conflict_behavior"
-        const val EXTRA_SUBTITLE_URL = "subtitle_url"
-        const val EXTRA_SUBTITLE_EXT = "subtitle_ext"
-        const val EXTRA_DOWNLOAD_SUBTITLES = "download_subtitles"
-        const val EXTRA_THUMBNAIL_URL = "thumbnail_url"
-        const val EXTRA_DOWNLOAD_THUMBNAILS = "download_thumbnails"
-        const val EXTRA_VIDEO_DESCRIPTION = "video_description"
-        const val EXTRA_DOWNLOAD_DESCRIPTIONS = "download_descriptions"
         const val EXTRA_REQUEST = "merge_request"
 
         private const val DOWNLOAD_MAX_ATTEMPTS = 4
@@ -180,22 +155,6 @@ class MergeDownloadService : Service() {
             context.startService(intent)
         }
 
-        private fun headersToBundle(headers: Map<String, String>): Bundle {
-            val bundle = Bundle()
-            headers.forEach { (key, value) -> bundle.putString(key, value) }
-            return bundle
-        }
-
-        private fun bundleToHeaders(bundle: Bundle?): Map<String, String> {
-            if (bundle == null || bundle.isEmpty) return emptyMap()
-            return buildMap {
-                bundle.keySet().forEach { key ->
-                    val value = bundle.getString(key)
-                    if (!value.isNullOrBlank()) put(key, value)
-                }
-            }
-        }
-
         internal fun resolveGoogleVideoExpectedSize(url: String, metadataSize: Long?): Long? {
             val clen = url.toHttpUrlOrNull()?.queryParameter("clen")?.toLongOrNull()?.takeIf { it > 0L }
             return clen ?: metadataSize?.takeIf { it > 0L }
@@ -253,13 +212,11 @@ class MergeDownloadService : Service() {
         getSystemService(NOTIFICATION_SERVICE) as NotificationManager
     }
     private val okHttpClient by lazy {
-        OkHttpClient.Builder()
+        HttpClients.shared.newBuilder()
             .connectTimeout(30, TimeUnit.SECONDS)
             // No per-chunk read timeout — large CDN streams can pause briefly on mobile networks.
             .readTimeout(0, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
             .build()
     }
 
@@ -303,32 +260,21 @@ class MergeDownloadService : Service() {
             EXTRA_REQUEST,
             MergeDownloadRequest::class.java,
         ) ?: run {
-            val jobId = intent.getStringExtra(EXTRA_JOB_ID)
+            // Every caller sends EXTRA_REQUEST. If it's missing, still go through
+            // processStartMerge with blank URLs: it records the job as Failed and satisfies the
+            // startForegroundService() contract (startForeground, then stop) instead of crashing.
+            val jobId = intent.getStringExtra(EXTRA_JOB_ID) ?: "unknown"
             MergeDownloadRequest(
-                jobId = jobId ?: "unknown",
-                sourceUrl = intent.getStringExtra(EXTRA_SOURCE_URL).orEmpty(),
-                title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Merge download" },
-                description = intent.getStringExtra(EXTRA_DESCRIPTION).orEmpty(),
-                outputFileName = intent.getStringExtra(EXTRA_OUTPUT_FILENAME).orEmpty().ifBlank { "${jobId ?: "unknown"}.mp4" },
-                mimeType = intent.getStringExtra(EXTRA_MIME_TYPE).orEmpty().ifBlank { "video/mp4" },
-                videoUrl = intent.getStringExtra(EXTRA_VIDEO_URL).orEmpty(),
-                videoExt = intent.getStringExtra(EXTRA_VIDEO_EXT).orEmpty().ifBlank { "mp4" },
-                videoHeaders = bundleToHeaders(intent.getBundleExtra(EXTRA_VIDEO_HEADERS)),
-                videoSize = intent.getLongExtra(EXTRA_VIDEO_SIZE, 0L),
-                audioUrl = intent.getStringExtra(EXTRA_AUDIO_URL).orEmpty(),
-                audioExt = intent.getStringExtra(EXTRA_AUDIO_EXT).orEmpty().ifBlank { "m4a" },
-                audioHeaders = bundleToHeaders(intent.getBundleExtra(EXTRA_AUDIO_HEADERS)),
-                audioSize = intent.getLongExtra(EXTRA_AUDIO_SIZE, 0L),
-                subfolder = sanitizeSubfolder(intent.getStringExtra(EXTRA_SUBFOLDER)).takeIf { it.isNotBlank() },
-                isPriority = intent.getBooleanExtra(EXTRA_IS_PRIORITY, false),
-                conflictBehavior = intent.getStringExtra(EXTRA_CONFLICT_BEHAVIOR),
-                subtitleUrl = intent.getStringExtra(EXTRA_SUBTITLE_URL),
-                subtitleExt = intent.getStringExtra(EXTRA_SUBTITLE_EXT),
-                downloadSubtitles = intent.getBooleanExtra(EXTRA_DOWNLOAD_SUBTITLES, false),
-                thumbnailUrl = intent.getStringExtra(EXTRA_THUMBNAIL_URL),
-                downloadThumbnails = intent.getBooleanExtra(EXTRA_DOWNLOAD_THUMBNAILS, false),
-                videoDescription = intent.getStringExtra(EXTRA_VIDEO_DESCRIPTION),
-                downloadDescriptions = intent.getBooleanExtra(EXTRA_DOWNLOAD_DESCRIPTIONS, false),
+                jobId = jobId,
+                sourceUrl = "",
+                title = "Merge download",
+                description = "",
+                outputFileName = "$jobId.mp4",
+                mimeType = "video/mp4",
+                videoUrl = "",
+                videoExt = "mp4",
+                audioUrl = "",
+                audioExt = "m4a",
             )
         }
 
@@ -1174,7 +1120,8 @@ class MergeDownloadService : Service() {
         muxer: MediaMuxer,
         initialBufferSize: Int,
     ) {
-        var buffer = ByteBuffer.allocate(initialBufferSize.coerceAtLeast(2 * 1024 * 1024))
+        // Direct buffers avoid a heap<->native copy on every readSampleData/writeSampleData call.
+        var buffer = ByteBuffer.allocateDirect(initialBufferSize.coerceAtLeast(2 * 1024 * 1024))
         val info = MediaCodec.BufferInfo()
 
         var videoDone = false
@@ -1209,7 +1156,7 @@ class MergeDownloadService : Service() {
             val needed = runCatching { extractor.sampleSize.toInt() }.getOrDefault(-1)
             if (needed > 0 && needed > buffer.capacity()) {
                 val newCap = maxOf(buffer.capacity() * 2, needed + 512 * 1024)
-                buffer = ByteBuffer.allocate(newCap)
+                buffer = ByteBuffer.allocateDirect(newCap)
             }
 
             buffer.clear()
@@ -1414,11 +1361,15 @@ class MergeDownloadService : Service() {
         stopSelf()
     }
 
+    /**
+     * Keeps the summary notification in sync with job state. Driven by [MergeJobStore.jobs]
+     * emissions (state changes immediately, progress at most ~1/s per job) instead of polling.
+     */
     private suspend fun observeJobsForSummary() {
         var lastFingerprint: Int = 0
-        while (serviceScope.isActive) {
-            val jobs = MergeJobStore.snapshot()
-            val active = jobs.values.filter { it.state in ACTIVE_STATES }
+        MergeJobStore.jobs.collect {
+            // snapshot() reads the freshest in-memory records (jobs may be throttled for UI).
+            val active = MergeJobStore.snapshot().values.filter { it.state in ACTIVE_STATES }
             if (active.isNotEmpty()) {
                 val fingerprint = active.sumOf { abs(it.state.ordinal) * 31 + (it.progress * 100).toInt() }
                 if (fingerprint != lastFingerprint) {
@@ -1429,7 +1380,6 @@ class MergeDownloadService : Service() {
                     }
                 }
             }
-            delay(500L)
         }
     }
 
