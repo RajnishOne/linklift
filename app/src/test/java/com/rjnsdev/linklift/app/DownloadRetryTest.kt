@@ -15,15 +15,15 @@ class DownloadRetryTest {
         var state = LinkLiftUiState()
         assertTrue(state.retryingDownloadIds.isEmpty())
 
-        state = state.copy(retryingDownloadIds = setOf(101L, 102L))
+        state = state.copy(retryingDownloadIds = setOf(DownloadId.System(101L), DownloadId.System(102L)))
         assertEquals(2, state.retryingDownloadIds.size)
-        assertTrue(state.retryingDownloadIds.contains(101L))
-        assertTrue(state.retryingDownloadIds.contains(102L))
+        assertTrue(state.retryingDownloadIds.contains(DownloadId.System(101L)))
+        assertTrue(state.retryingDownloadIds.contains(DownloadId.System(102L)))
 
-        state = state.copy(retryingDownloadIds = state.retryingDownloadIds - 101L)
+        state = state.copy(retryingDownloadIds = state.retryingDownloadIds - DownloadId.System(101L))
         assertEquals(1, state.retryingDownloadIds.size)
-        assertFalse(state.retryingDownloadIds.contains(101L))
-        assertTrue(state.retryingDownloadIds.contains(102L))
+        assertFalse(state.retryingDownloadIds.contains(DownloadId.System(101L)))
+        assertTrue(state.retryingDownloadIds.contains(DownloadId.System(102L)))
     }
 
     @Test

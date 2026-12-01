@@ -101,22 +101,22 @@ import com.rjnsdev.linklift.app.util.shareDownloadedFile
 @Composable
 internal fun DownloadsScreen(
     downloads: List<DownloadEntry>,
-    onRemoveTracked: (Set<Long>) -> Unit = {},
-    onDeleteDownloads: (Set<Long>, Boolean) -> Unit = { ids, _ -> onRemoveTracked(ids) },
+    onRemoveTracked: (Set<DownloadId>) -> Unit = {},
+    onDeleteDownloads: (Set<DownloadId>, Boolean) -> Unit = { ids, _ -> onRemoveTracked(ids) },
     onRegenerateTracked: (String?) -> Unit,
-    onCancelDownload: (Long) -> Unit,
+    onCancelDownload: (DownloadId) -> Unit,
     onRetryDownload: (DownloadEntry) -> Unit = {},
     onRetryAllFailed: () -> Unit = {},
-    onRetrySelected: (Set<Long>) -> Unit = {},
+    onRetrySelected: (Set<DownloadId>) -> Unit = {},
     onPromptYouTubeAuth: (DownloadEntry) -> Unit = {},
-    retryingDownloadIds: Set<Long> = emptySet(),
+    retryingDownloadIds: Set<DownloadId> = emptySet(),
 ) {
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
     var viewerDownload by remember { mutableStateOf<DownloadEntry?>(null) }
     var missingMediaDialogDownload by remember { mutableStateOf<DownloadEntry?>(null) }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf(emptySet<Long>()) }
+    var selectedIds by remember { mutableStateOf(emptySet<DownloadId>()) }
     var showDeleteConfirmationDialog by rememberSaveable { mutableStateOf(false) }
     val filtered = remember(downloads, query) {
         if (query.isBlank()) downloads else downloads.filter {

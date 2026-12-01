@@ -27,7 +27,7 @@ internal fun MergeJobRecord.toDownloadEntry(): DownloadEntry {
         MergeJobState.Cancelled -> "Cancelled"
     }
     return DownloadEntry(
-        id = mergeJobToDownloadId(id),
+        id = DownloadId.Merge(id),
         title = title,
         description = if (description.isBlank()) statusLabel else "$description • $statusLabel",
         mimeType = mimeType,

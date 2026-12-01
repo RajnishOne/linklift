@@ -1,5 +1,8 @@
 package com.rjnsdev.linklift.app
 
+import com.rjnsdev.linklift.app.util.FileConflictResolver
+import com.rjnsdev.linklift.app.util.FileConflictResolution
+
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -100,6 +103,7 @@ class MergeDownloadService : Service() {
         const val EXTRA_DOWNLOAD_THUMBNAILS = "download_thumbnails"
         const val EXTRA_VIDEO_DESCRIPTION = "video_description"
         const val EXTRA_DOWNLOAD_DESCRIPTIONS = "download_descriptions"
+        const val EXTRA_REQUEST = "merge_request"
 
         private const val DOWNLOAD_MAX_ATTEMPTS = 4
         private const val DOWNLOAD_RETRY_BASE_MS = 1_000L
@@ -134,81 +138,36 @@ class MergeDownloadService : Service() {
 
         fun enqueue(
             context: Context? = null,
-            jobId: String,
-            sourceUrl: String,
-            title: String,
-            description: String,
-            outputFileName: String,
-            mimeType: String,
-            videoUrl: String,
-            videoExt: String,
-            videoHeaders: Map<String, String>,
-            videoSize: Long,
-            audioUrl: String,
-            audioExt: String,
-            audioHeaders: Map<String, String>,
-            audioSize: Long,
-            subfolder: String? = null,
-            isPriority: Boolean = false,
-            conflictBehavior: String? = null,
-            subtitleUrl: String? = null,
-            subtitleExt: String? = null,
-            downloadSubtitles: Boolean = false,
-            thumbnailUrl: String? = null,
-            downloadThumbnails: Boolean = false,
-            videoDescription: String? = null,
-            downloadDescriptions: Boolean = false,
+            request: MergeDownloadRequest,
         ) {
-            if (videoUrl.isBlank() && audioUrl.isBlank()) {
-                runningJobIds.remove(jobId)
+            if (request.videoUrl.isBlank() && request.audioUrl.isBlank()) {
+                runningJobIds.remove(request.jobId)
                 val failedRecord = MergeJobRecord(
-                    id = jobId,
-                    title = title.ifBlank { "Merge download" },
-                    description = description,
-                    sourceUrl = sourceUrl,
-                    outputFileName = outputFileName.ifBlank { "$jobId.mp4" },
+                    id = request.jobId,
+                    title = request.title.ifBlank { "Merge download" },
+                    description = request.description,
+                    sourceUrl = request.sourceUrl,
+                    outputFileName = request.outputFileName.ifBlank { "${request.jobId}.mp4" },
                     state = MergeJobState.Failed,
                     videoBytes = 0L,
-                    videoTotal = videoSize,
+                    videoTotal = request.videoSize,
                     audioBytes = 0L,
-                    audioTotal = audioSize,
+                    audioTotal = request.audioSize,
                     resultUri = null,
                     errorMessage = MergeJobStore.ERROR_EMPTY_MEDIA_URL,
                     updatedAt = System.currentTimeMillis(),
-                    mimeType = mimeType.ifBlank { "video/mp4" },
-                    subfolder = sanitizeSubfolder(subfolder).takeIf { it.isNotBlank() },
+                    mimeType = request.mimeType.ifBlank { "video/mp4" },
+                    subfolder = sanitizeSubfolder(request.subfolder).takeIf { it.isNotBlank() },
                 )
                 MergeJobStore.upsert(failedRecord, context)
                 return
             }
             val nonNullContext = context ?: return
-            runningJobIds.add(jobId)
+            runningJobIds.add(request.jobId)
             val intent = Intent(nonNullContext, MergeDownloadService::class.java).apply {
                 action = ACTION_START_MERGE
-                putExtra(EXTRA_JOB_ID, jobId)
-                putExtra(EXTRA_SOURCE_URL, sourceUrl)
-                putExtra(EXTRA_TITLE, title)
-                putExtra(EXTRA_DESCRIPTION, description)
-                putExtra(EXTRA_OUTPUT_FILENAME, outputFileName)
-                putExtra(EXTRA_MIME_TYPE, mimeType)
-                putExtra(EXTRA_SUBFOLDER, sanitizeSubfolder(subfolder))
-                putExtra(EXTRA_VIDEO_URL, videoUrl)
-                putExtra(EXTRA_VIDEO_EXT, videoExt)
-                putExtra(EXTRA_VIDEO_SIZE, videoSize)
-                putExtra(EXTRA_VIDEO_HEADERS, headersToBundle(videoHeaders))
-                putExtra(EXTRA_AUDIO_URL, audioUrl)
-                putExtra(EXTRA_AUDIO_EXT, audioExt)
-                putExtra(EXTRA_AUDIO_SIZE, audioSize)
-                putExtra(EXTRA_AUDIO_HEADERS, headersToBundle(audioHeaders))
-                putExtra(EXTRA_IS_PRIORITY, isPriority)
-                putExtra(EXTRA_CONFLICT_BEHAVIOR, conflictBehavior)
-                putExtra(EXTRA_SUBTITLE_URL, subtitleUrl)
-                putExtra(EXTRA_SUBTITLE_EXT, subtitleExt)
-                putExtra(EXTRA_DOWNLOAD_SUBTITLES, downloadSubtitles)
-                putExtra(EXTRA_THUMBNAIL_URL, thumbnailUrl)
-                putExtra(EXTRA_DOWNLOAD_THUMBNAILS, downloadThumbnails)
-                putExtra(EXTRA_VIDEO_DESCRIPTION, videoDescription)
-                putExtra(EXTRA_DOWNLOAD_DESCRIPTIONS, downloadDescriptions)
+                putExtra(EXTRA_REQUEST, request)
+                putExtra(EXTRA_JOB_ID, request.jobId)
             }
             startForegroundServiceInvoker(nonNullContext, intent)
         }
@@ -339,57 +298,137 @@ class MergeDownloadService : Service() {
         runningJobIds.isNotEmpty() || synchronized(activeJobs) { activeJobs.isNotEmpty() }
 
     internal fun handleStart(intent: Intent) {
-        val jobId = intent.getStringExtra(EXTRA_JOB_ID)
-        val videoUrl = intent.getStringExtra(EXTRA_VIDEO_URL).orEmpty()
-        val audioUrl = intent.getStringExtra(EXTRA_AUDIO_URL).orEmpty()
-        val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Merge download" }
-        val description = intent.getStringExtra(EXTRA_DESCRIPTION).orEmpty()
-        val outputFileName = intent.getStringExtra(EXTRA_OUTPUT_FILENAME).orEmpty().ifBlank { "${jobId ?: "unknown"}.mp4" }
-        val mimeType = intent.getStringExtra(EXTRA_MIME_TYPE).orEmpty().ifBlank { "video/mp4" }
-        val sourceUrl = intent.getStringExtra(EXTRA_SOURCE_URL).orEmpty()
-        val videoExt = intent.getStringExtra(EXTRA_VIDEO_EXT).orEmpty().ifBlank { "mp4" }
-        val audioExt = intent.getStringExtra(EXTRA_AUDIO_EXT).orEmpty().ifBlank { "m4a" }
-        val videoSize = intent.getLongExtra(EXTRA_VIDEO_SIZE, 0L)
-        val audioSize = intent.getLongExtra(EXTRA_AUDIO_SIZE, 0L)
-        val videoHeaders = bundleToHeaders(intent.getBundleExtra(EXTRA_VIDEO_HEADERS))
-        val audioHeaders = bundleToHeaders(intent.getBundleExtra(EXTRA_AUDIO_HEADERS))
-        val subfolder = sanitizeSubfolder(intent.getStringExtra(EXTRA_SUBFOLDER)).takeIf { it.isNotBlank() }
-        val isPriority = intent.getBooleanExtra(EXTRA_IS_PRIORITY, false)
-        val conflictBehavior = intent.getStringExtra(EXTRA_CONFLICT_BEHAVIOR)
-        val subtitleUrl = intent.getStringExtra(EXTRA_SUBTITLE_URL)
-        val subtitleExt = intent.getStringExtra(EXTRA_SUBTITLE_EXT)
-        val downloadSubtitles = intent.getBooleanExtra(EXTRA_DOWNLOAD_SUBTITLES, false)
-        val thumbnailUrl = intent.getStringExtra(EXTRA_THUMBNAIL_URL)
-        val downloadThumbnails = intent.getBooleanExtra(EXTRA_DOWNLOAD_THUMBNAILS, false)
-        val videoDescription = intent.getStringExtra(EXTRA_VIDEO_DESCRIPTION)
-        val downloadDescriptions = intent.getBooleanExtra(EXTRA_DOWNLOAD_DESCRIPTIONS, false)
+        val request = androidx.core.content.IntentCompat.getParcelableExtra(
+            intent,
+            EXTRA_REQUEST,
+            MergeDownloadRequest::class.java,
+        ) ?: run {
+            val jobId = intent.getStringExtra(EXTRA_JOB_ID)
+            MergeDownloadRequest(
+                jobId = jobId ?: "unknown",
+                sourceUrl = intent.getStringExtra(EXTRA_SOURCE_URL).orEmpty(),
+                title = intent.getStringExtra(EXTRA_TITLE).orEmpty().ifBlank { "Merge download" },
+                description = intent.getStringExtra(EXTRA_DESCRIPTION).orEmpty(),
+                outputFileName = intent.getStringExtra(EXTRA_OUTPUT_FILENAME).orEmpty().ifBlank { "${jobId ?: "unknown"}.mp4" },
+                mimeType = intent.getStringExtra(EXTRA_MIME_TYPE).orEmpty().ifBlank { "video/mp4" },
+                videoUrl = intent.getStringExtra(EXTRA_VIDEO_URL).orEmpty(),
+                videoExt = intent.getStringExtra(EXTRA_VIDEO_EXT).orEmpty().ifBlank { "mp4" },
+                videoHeaders = bundleToHeaders(intent.getBundleExtra(EXTRA_VIDEO_HEADERS)),
+                videoSize = intent.getLongExtra(EXTRA_VIDEO_SIZE, 0L),
+                audioUrl = intent.getStringExtra(EXTRA_AUDIO_URL).orEmpty(),
+                audioExt = intent.getStringExtra(EXTRA_AUDIO_EXT).orEmpty().ifBlank { "m4a" },
+                audioHeaders = bundleToHeaders(intent.getBundleExtra(EXTRA_AUDIO_HEADERS)),
+                audioSize = intent.getLongExtra(EXTRA_AUDIO_SIZE, 0L),
+                subfolder = sanitizeSubfolder(intent.getStringExtra(EXTRA_SUBFOLDER)).takeIf { it.isNotBlank() },
+                isPriority = intent.getBooleanExtra(EXTRA_IS_PRIORITY, false),
+                conflictBehavior = intent.getStringExtra(EXTRA_CONFLICT_BEHAVIOR),
+                subtitleUrl = intent.getStringExtra(EXTRA_SUBTITLE_URL),
+                subtitleExt = intent.getStringExtra(EXTRA_SUBTITLE_EXT),
+                downloadSubtitles = intent.getBooleanExtra(EXTRA_DOWNLOAD_SUBTITLES, false),
+                thumbnailUrl = intent.getStringExtra(EXTRA_THUMBNAIL_URL),
+                downloadThumbnails = intent.getBooleanExtra(EXTRA_DOWNLOAD_THUMBNAILS, false),
+                videoDescription = intent.getStringExtra(EXTRA_VIDEO_DESCRIPTION),
+                downloadDescriptions = intent.getBooleanExtra(EXTRA_DOWNLOAD_DESCRIPTIONS, false),
+            )
+        }
 
-        processStartMerge(
-            jobId = jobId,
-            videoUrl = videoUrl,
-            audioUrl = audioUrl,
-            title = title,
-            description = description,
-            outputFileName = outputFileName,
-            mimeType = mimeType,
-            sourceUrl = sourceUrl,
-            videoExt = videoExt,
-            audioExt = audioExt,
-            videoSize = videoSize,
-            audioSize = audioSize,
-            videoHeaders = videoHeaders,
-            audioHeaders = audioHeaders,
-            subfolder = subfolder,
-            isPriority = isPriority,
-            conflictBehavior = conflictBehavior,
-            subtitleUrl = subtitleUrl,
-            subtitleExt = subtitleExt,
-            downloadSubtitles = downloadSubtitles,
-            thumbnailUrl = thumbnailUrl,
-            downloadThumbnails = downloadThumbnails,
-            videoDescription = videoDescription,
-            downloadDescriptions = downloadDescriptions,
+        processStartMerge(request)
+    }
+
+    internal fun processStartMerge(request: MergeDownloadRequest) {
+        val jobId = request.jobId
+        if (jobId.isBlank() || jobId == "unknown") {
+            val fallback = MergeJobRecord(
+                id = "unknown",
+                title = "Merge download",
+                description = "",
+                sourceUrl = "",
+                outputFileName = "unknown.mp4",
+                state = MergeJobState.Failed,
+                videoBytes = 0L,
+                videoTotal = 0L,
+                audioBytes = 0L,
+                audioTotal = 0L,
+                resultUri = null,
+                errorMessage = "Invalid job id",
+                updatedAt = System.currentTimeMillis(),
+                mimeType = "video/mp4",
+            )
+            val activeRecord = MergeJobStore.snapshot().values.firstOrNull { it.state in ACTIVE_STATES }
+            startForegroundIfNeeded(activeRecord ?: fallback)
+            if (!hasActiveWork()) {
+                stopForegroundCompat()
+                stopSelfCompat()
+            }
+            return
+        }
+
+        if (request.videoUrl.isBlank() && request.audioUrl.isBlank()) {
+            runningJobIds.remove(jobId)
+            val failedRecord = MergeJobRecord(
+                id = jobId,
+                title = request.title,
+                description = request.description,
+                sourceUrl = request.sourceUrl,
+                outputFileName = request.outputFileName,
+                state = MergeJobState.Failed,
+                videoBytes = 0L,
+                videoTotal = 0L,
+                audioBytes = 0L,
+                audioTotal = 0L,
+                resultUri = null,
+                errorMessage = MergeJobStore.ERROR_EMPTY_MEDIA_URL,
+                updatedAt = System.currentTimeMillis(),
+                mimeType = request.mimeType,
+                subfolder = request.subfolder,
+            )
+            MergeJobStore.upsert(failedRecord, runCatching { applicationContext }.getOrNull())
+            val activeRecord = MergeJobStore.snapshot().values.firstOrNull { it.state in ACTIVE_STATES }
+            startForegroundIfNeeded(activeRecord ?: failedRecord)
+            if (!hasActiveWork()) {
+                stopForegroundCompat()
+                stopSelfCompat()
+            }
+            return
+        }
+
+        runningJobIds.add(jobId)
+        val initial = MergeJobRecord(
+            id = jobId,
+            title = request.title,
+            description = request.description,
+            sourceUrl = request.sourceUrl,
+            outputFileName = request.outputFileName,
+            state = MergeJobState.Queued,
+            videoBytes = 0L,
+            videoTotal = request.videoSize,
+            audioBytes = 0L,
+            audioTotal = request.audioSize,
+            resultUri = null,
+            errorMessage = null,
+            updatedAt = System.currentTimeMillis(),
+            mimeType = request.mimeType,
+            subfolder = request.subfolder,
         )
+        MergeJobStore.upsert(initial, runCatching { applicationContext }.getOrNull())
+        startForegroundIfNeeded(initial)
+
+        val task = QueuedTask(
+            jobId = jobId,
+            isPriority = request.isPriority,
+            sequenceNumber = taskSequence.incrementAndGet(),
+            execute = {
+                runMergeJob(request)
+            }
+        )
+
+        serviceScope.launch {
+            queueMutex.withLock {
+                if (activeJobs[jobId]?.isActive == true) return@withLock
+                pendingQueue.add(task)
+                drainQueueLocked()
+            }
+        }
     }
 
     internal fun processStartMerge(
@@ -418,122 +457,34 @@ class MergeDownloadService : Service() {
         videoDescription: String? = null,
         downloadDescriptions: Boolean = false,
     ) {
-        if (jobId.isNullOrBlank()) {
-            val fallback = MergeJobRecord(
-                id = "unknown",
-                title = "Merge download",
-                description = "",
-                sourceUrl = "",
-                outputFileName = "unknown.mp4",
-                state = MergeJobState.Failed,
-                videoBytes = 0L,
-                videoTotal = 0L,
-                audioBytes = 0L,
-                audioTotal = 0L,
-                resultUri = null,
-                errorMessage = "Invalid job id",
-                updatedAt = System.currentTimeMillis(),
-                mimeType = "video/mp4",
-            )
-            val activeRecord = MergeJobStore.snapshot().values.firstOrNull { it.state in ACTIVE_STATES }
-            startForegroundIfNeeded(activeRecord ?: fallback)
-            if (!hasActiveWork()) {
-                stopForegroundCompat()
-                stopSelfCompat()
-            }
-            return
-        }
-
-        if (videoUrl.isBlank() && audioUrl.isBlank()) {
-            runningJobIds.remove(jobId)
-            val failedRecord = MergeJobRecord(
-                id = jobId,
+        processStartMerge(
+            MergeDownloadRequest(
+                jobId = jobId ?: "unknown",
+                sourceUrl = sourceUrl,
                 title = title,
                 description = description,
-                sourceUrl = sourceUrl,
                 outputFileName = outputFileName,
-                state = MergeJobState.Failed,
-                videoBytes = 0L,
-                videoTotal = 0L,
-                audioBytes = 0L,
-                audioTotal = 0L,
-                resultUri = null,
-                errorMessage = MergeJobStore.ERROR_EMPTY_MEDIA_URL,
-                updatedAt = System.currentTimeMillis(),
                 mimeType = mimeType,
+                videoUrl = videoUrl,
+                videoExt = videoExt,
+                videoHeaders = videoHeaders,
+                videoSize = videoSize,
+                audioUrl = audioUrl,
+                audioExt = audioExt,
+                audioHeaders = audioHeaders,
+                audioSize = audioSize,
                 subfolder = subfolder,
+                isPriority = isPriority,
+                conflictBehavior = conflictBehavior,
+                subtitleUrl = subtitleUrl,
+                subtitleExt = subtitleExt,
+                downloadSubtitles = downloadSubtitles,
+                thumbnailUrl = thumbnailUrl,
+                downloadThumbnails = downloadThumbnails,
+                videoDescription = videoDescription,
+                downloadDescriptions = downloadDescriptions,
             )
-            MergeJobStore.upsert(failedRecord, runCatching { applicationContext }.getOrNull())
-            val activeRecord = MergeJobStore.snapshot().values.firstOrNull { it.state in ACTIVE_STATES }
-            startForegroundIfNeeded(activeRecord ?: failedRecord)
-            if (!hasActiveWork()) {
-                stopForegroundCompat()
-                stopSelfCompat()
-            }
-            return
-        }
-
-        runningJobIds.add(jobId)
-        val initial = MergeJobRecord(
-            id = jobId,
-            title = title,
-            description = description,
-            sourceUrl = sourceUrl,
-            outputFileName = outputFileName,
-            state = MergeJobState.Queued,
-            videoBytes = 0L,
-            videoTotal = videoSize,
-            audioBytes = 0L,
-            audioTotal = audioSize,
-            resultUri = null,
-            errorMessage = null,
-            updatedAt = System.currentTimeMillis(),
-            mimeType = mimeType,
-            subfolder = subfolder,
         )
-        MergeJobStore.upsert(initial, runCatching { applicationContext }.getOrNull())
-        startForegroundIfNeeded(initial)
-
-        val task = QueuedTask(
-            jobId = jobId,
-            isPriority = isPriority,
-            sequenceNumber = taskSequence.incrementAndGet(),
-            execute = {
-                runMergeJob(
-                    jobId = jobId,
-                    title = title,
-                    description = description,
-                    outputFileName = outputFileName,
-                    mimeType = mimeType,
-                    sourceUrl = sourceUrl,
-                    videoUrl = videoUrl,
-                    videoExt = videoExt,
-                    videoHeaders = videoHeaders,
-                    audioUrl = audioUrl,
-                    audioExt = audioExt,
-                    audioHeaders = audioHeaders,
-                    videoSize = videoSize,
-                    audioSize = audioSize,
-                    subfolder = subfolder,
-                    conflictBehavior = conflictBehavior,
-                    subtitleUrl = subtitleUrl,
-                    subtitleExt = subtitleExt,
-                    downloadSubtitles = downloadSubtitles,
-                    thumbnailUrl = thumbnailUrl,
-                    downloadThumbnails = downloadThumbnails,
-                    videoDescription = videoDescription,
-                    downloadDescriptions = downloadDescriptions,
-                )
-            }
-        )
-
-        serviceScope.launch {
-            queueMutex.withLock {
-                if (activeJobs[jobId]?.isActive == true) return@withLock
-                pendingQueue.add(task)
-                drainQueueLocked()
-            }
-        }
     }
 
     private fun drainQueueLocked() {
@@ -584,54 +535,45 @@ class MergeDownloadService : Service() {
         }
     }
 
-    private suspend fun runMergeJob(
-        jobId: String,
-        title: String,
-        description: String,
-        outputFileName: String,
-        mimeType: String,
-        sourceUrl: String,
-        videoUrl: String,
-        videoExt: String,
-        videoHeaders: Map<String, String>,
-        audioUrl: String,
-        audioExt: String,
-        audioHeaders: Map<String, String>,
-        videoSize: Long = 0L,
-        audioSize: Long = 0L,
-        subfolder: String? = null,
-        conflictBehavior: String? = null,
-        subtitleUrl: String? = null,
-        subtitleExt: String? = null,
-        downloadSubtitles: Boolean = false,
-        thumbnailUrl: String? = null,
-        downloadThumbnails: Boolean = false,
-        videoDescription: String? = null,
-        downloadDescriptions: Boolean = false,
-    ) {
-        val conflictPolicy = FileConflictBehavior.fromStorageKey(conflictBehavior)
-        val existingUri = findExistingMediaFile(applicationContext, outputFileName, subfolder)
-        if (existingUri != null) {
-            when (conflictPolicy) {
-                FileConflictBehavior.Skip -> {
-                    updateState(jobId) {
-                        it.copy(
-                            state = MergeJobState.Completed,
-                            resultUri = existingUri.toString(),
-                            description = "Skipped (already exists)",
-                            updatedAt = System.currentTimeMillis(),
-                        )
-                    }
-                    return
-                }
-                FileConflictBehavior.Overwrite -> {
-                    deleteDownloadedPhysicalFile(applicationContext, existingUri.toString())
-                }
-                FileConflictBehavior.Rename -> {
-                    // Default behavior: MediaStore will append (1), (2), etc.
-                }
+    private suspend fun runMergeJob(request: MergeDownloadRequest) {
+        val conflictPolicy = FileConflictBehavior.fromStorageKey(request.conflictBehavior)
+        val resolution = FileConflictResolver.resolve(applicationContext, request.outputFileName, request.subfolder, conflictPolicy)
+        if (resolution is FileConflictResolution.Skip) {
+            updateState(request.jobId) {
+                it.copy(
+                    state = MergeJobState.Completed,
+                    resultUri = resolution.existingUri.toString(),
+                    description = "Skipped (already exists)",
+                    updatedAt = System.currentTimeMillis(),
+                )
             }
+            return
         }
+
+        val jobId = request.jobId
+        val videoExt = request.videoExt
+        val audioExt = request.audioExt
+        val outputFileName = (resolution as? FileConflictResolution.Proceed)?.fileName ?: request.outputFileName
+        val mimeType = request.mimeType
+        val videoUrl = request.videoUrl
+        val audioUrl = request.audioUrl
+        val videoHeaders = request.videoHeaders
+        val audioHeaders = request.audioHeaders
+        val videoSize = request.videoSize
+        val audioSize = request.audioSize
+        val subfolder = request.subfolder
+        val subtitleUrl = request.subtitleUrl
+        val subtitleExt = request.subtitleExt
+        val downloadSubtitles = request.downloadSubtitles
+        val thumbnailUrl = request.thumbnailUrl
+        val downloadThumbnails = request.downloadThumbnails
+        val videoDescription = request.videoDescription
+        val downloadDescriptions = request.downloadDescriptions
+        val title = request.title
+        val description = request.description
+        val sourceUrl = request.sourceUrl
+        val conflictBehavior = request.conflictBehavior
+        val isPriority = request.isPriority
 
         val tempDir = File(applicationContext.cacheDir, "merge").apply { mkdirs() }
         val videoTemp = File(tempDir, "${jobId}_video.${videoExt}")

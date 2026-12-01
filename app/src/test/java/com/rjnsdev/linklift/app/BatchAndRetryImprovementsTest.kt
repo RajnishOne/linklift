@@ -132,7 +132,7 @@ class BatchAndRetryImprovementsTest {
         }
 
         assertEquals(2, retryable.size)
-        assertEquals(listOf(2L, 3L), retryable.map { it.id })
+        assertEquals(listOf<DownloadId>(DownloadId.System(2L), DownloadId.System(3L)), retryable.map { it.id })
     }
 
     @Test

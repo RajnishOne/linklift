@@ -88,8 +88,7 @@ class MetadataAndPlaylistLimitInstrumentedTest {
                 capturedIntent = intent
             }
 
-            MergeDownloadService.enqueue(
-                context = context,
+            val request = MergeDownloadRequest(
                 jobId = "test-job-metadata-real-context",
                 sourceUrl = "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                 title = "Rick Astley - Never Gonna Give You Up",
@@ -115,16 +114,21 @@ class MetadataAndPlaylistLimitInstrumentedTest {
                 videoDescription = "Official music video for Never Gonna Give You Up.",
                 downloadDescriptions = true,
             )
+            MergeDownloadService.enqueue(
+                context = context,
+                request = request,
+            )
 
             val intent = capturedIntent
             assertNotNull("Intent must be captured", intent)
-            assertEquals("test-job-metadata-real-context", intent?.getStringExtra(MergeDownloadService.EXTRA_JOB_ID))
-            assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg", intent?.getStringExtra(MergeDownloadService.EXTRA_THUMBNAIL_URL))
-            assertTrue(intent?.getBooleanExtra(MergeDownloadService.EXTRA_DOWNLOAD_THUMBNAILS, false) == true)
-            assertEquals("Official music video for Never Gonna Give You Up.", intent?.getStringExtra(MergeDownloadService.EXTRA_VIDEO_DESCRIPTION))
-            assertTrue(intent?.getBooleanExtra(MergeDownloadService.EXTRA_DOWNLOAD_DESCRIPTIONS, false) == true)
-            assertTrue(intent?.getBooleanExtra(MergeDownloadService.EXTRA_DOWNLOAD_SUBTITLES, false) == true)
-            assertEquals("https://example.com/subtitles.srt", intent?.getStringExtra(MergeDownloadService.EXTRA_SUBTITLE_URL))
+            val parsedRequest = androidx.core.content.IntentCompat.getParcelableExtra(intent!!, MergeDownloadService.EXTRA_REQUEST, MergeDownloadRequest::class.java)
+            assertEquals("test-job-metadata-real-context", parsedRequest?.jobId)
+            assertEquals("https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg", parsedRequest?.thumbnailUrl)
+            assertTrue(parsedRequest?.downloadThumbnails == true)
+            assertEquals("Official music video for Never Gonna Give You Up.", parsedRequest?.videoDescription)
+            assertTrue(parsedRequest?.downloadDescriptions == true)
+            assertTrue(parsedRequest?.downloadSubtitles == true)
+            assertEquals("https://example.com/subtitles.srt", parsedRequest?.subtitleUrl)
         } finally {
             MergeDownloadService.startForegroundServiceInvoker = originalInvoker
         }
