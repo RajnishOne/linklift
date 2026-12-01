@@ -950,7 +950,8 @@ def resolve_playlist(url, cookie_file_path=None, max_items=1000):
             payload = _flat_entry_payload(entry)
             if payload:
                 out_entries.append(payload)
-                if len(out_entries) >= max_items_int:
+                # max_items_int is None for "Unlimited" (max_items <= 0).
+                if max_items_int is not None and len(out_entries) >= max_items_int:
                     break
 
     extractor = (
