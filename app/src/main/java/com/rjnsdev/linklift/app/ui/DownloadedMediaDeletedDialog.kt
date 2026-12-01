@@ -22,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.rjnsdev.linklift.app.R
 import com.rjnsdev.linklift.app.DownloadEntry
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftError
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftSurface
@@ -57,7 +59,7 @@ internal fun DownloadedMediaDeletedDialog(
         },
         title = {
             Text(
-                text = "File Deleted",
+                text = stringResource(R.string.dialog_file_deleted_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,
@@ -96,7 +98,7 @@ internal fun DownloadedMediaDeletedDialog(
                             .size(18.dp)
                             .padding(end = 4.dp),
                     )
-                    Text("Re-analyze", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.dialog_file_deleted_reanalyze), fontWeight = FontWeight.SemiBold)
                 }
             } else {
                 Button(
@@ -107,14 +109,14 @@ internal fun DownloadedMediaDeletedDialog(
                     ),
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    Text("OK", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.dialog_ok), fontWeight = FontWeight.SemiBold)
                 }
             }
         },
         dismissButton = if (hasSourceUrl) {
             {
                 TextButton(onClick = onDismiss) {
-                    Text("Cancel", color = LinkLiftTextMuted)
+                    Text(stringResource(R.string.dialog_cancel), color = LinkLiftTextMuted)
                 }
             }
         } else null,

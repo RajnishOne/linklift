@@ -1,3 +1,190 @@
 <resources>
     <string name="app_name">LinkLift</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_downloads">Downloads</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Home Screen -->
+    <string name="home_search_placeholder">Paste video or audio link…</string>
+    <string name="home_analyze_button">Analyze link</string>
+    <string name="home_clear_button">Clear link</string>
+    <string name="home_paste_button">Paste</string>
+    <string name="home_supported_sources">Supported Sources</string>
+    <string name="home_supported_sources_desc">High-speed direct streams and downloads from popular platforms.</string>
+    <string name="home_supported_platforms">Supported platforms</string>
+    <string name="home_paste_media_link">Paste media link</string>
+    <string name="home_paste_media_desc">Paste a video, audio, playlist, or multiple URLs to queue them.</string>
+    <string name="home_paste_placeholder">Paste one or more links here</string>
+    <string name="home_open_playlist">Open playlist</string>
+    <string name="home_analyze_download">Analyze &amp; Download</string>
+    <string name="home_review_links">Review %1$d links</string>
+    <string name="home_links_detected">%1$d links detected</string>
+    <string name="home_playlist_detected">Playlist or channel link</string>
+    <string name="home_yt_title">YouTube</string>
+    <string name="home_yt_desc">Videos, Shorts, Playlists, Audio</string>
+    <string name="home_ig_title">Instagram</string>
+    <string name="home_ig_desc">Reels, Posts, Videos, Photos</string>
+    <string name="home_direct_title">Direct Media Links</string>
+    <string name="home_direct_desc">MP4, WebM, MP3, M4A, JPG, PNG</string>
+
+    <!-- Downloads Screen -->
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_search_placeholder">Search downloads…</string>
+    <string name="downloads_empty_title">No downloads yet</string>
+    <string name="downloads_empty_subtitle">Past media and completed files will appear here.</string>
+    <string name="downloads_select_all">Select All</string>
+    <string name="downloads_delete_selected">Delete</string>
+    <string name="downloads_clear_selection">Clear</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_file_deleted_title">File Deleted</string>
+    <string name="dialog_file_deleted_reanalyze">Re-analyze</string>
+    <plurals name="dialog_delete_title">
+        <item quantity="one">Delete 1 download?</item>
+        <item quantity="other">Delete %1$d downloads?</item>
+    </plurals>
+    <plurals name="dialog_delete_message">
+        <item quantity="one">Are you sure you want to remove this download?</item>
+        <item quantity="other">Are you sure you want to remove these %1$d downloads?</item>
+    </plurals>
+    <string name="dialog_delete_from_storage">Delete files from device</string>
+    <string name="dialog_delete_from_storage_desc_active">Permanently removes files from storage to free up space.</string>
+    <string name="dialog_delete_from_storage_desc_inactive">Files will remain in Download/LinkLift.</string>
+    <string name="dialog_delete_confirm">Delete</string>
+    <string name="dialog_delete_remove_list">Remove from list</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="dialog_ok">OK</string>
+
+    <!-- Video Player Controls & Overlay -->
+    <string name="player_exit_fullscreen">Exit Fullscreen</string>
+    <string name="player_back">Back</string>
+    <string name="player_no_cc">No CC available for this video</string>
+    <string name="player_cc">Closed Captions</string>
+    <string name="player_cc_unavailable">CC Not Available</string>
+    <string name="player_aspect_ratio">Aspect Ratio</string>
+    <string name="player_settings">Player Settings</string>
+    <string name="player_toggle_fullscreen">Toggle Fullscreen</string>
+
+    <!-- Video Player Settings Sheet -->
+    <string name="player_settings_title">Player Controls &amp; Settings</string>
+    <string name="player_close">Close</string>
+    <string name="player_rewind_10s">-10s</string>
+    <string name="player_forward_10s">+10s</string>
+    <string name="player_unmute">Unmute</string>
+    <string name="player_mute">Mute</string>
+    <string name="player_looping">Looping</string>
+    <string name="player_loop_off">Loop Off</string>
+    <string name="player_speed_title">Playback Speed (%1$sx)</string>
+    <string name="player_video_quality">Video Quality</string>
+    <string name="player_aspect_ratio_mode">Aspect Ratio Mode</string>
+    <string name="player_fit">Fit</string>
+    <string name="player_zoom">Zoom</string>
+    <string name="player_fill">Fill</string>
+    <string name="player_fixed_width">Fixed Width</string>
+    <string name="player_subtitles_title">Subtitles / Closed Captions</string>
+    <string name="player_no_subtitles">No subtitle tracks detected in media source.</string>
+    <string name="player_subtitles_off">Off</string>
+    <string name="player_audio_track">Audio Track</string>
+
+    <!-- Preview Screen -->
+    <string name="preview_choose_folder">Choose Download Folder</string>
+    <string name="preview_platform">Platform</string>
+    <string name="preview_source">Source</string>
+    <string name="preview_size">Size</string>
+    <string name="preview_duration">Duration</string>
+    <string name="preview_resolution">Resolution</string>
+    <string name="preview_post_items">Post items</string>
+    <string name="preview_items_selected">%1$d of %2$d selected</string>
+    <string name="preview_tap_to_preview">Tap a chip to preview an item. Check the items you want to download.</string>
+    <string name="preview_select_all">Select all</string>
+    <string name="preview_clear">Clear</string>
+    <string name="preview_download_current">Download current item</string>
+    <string name="preview_download">Download</string>
+    <string name="preview_select_items_to_download">Select items to download</string>
+    <string name="preview_format">Format</string>
+    <string name="preview_direct_link_desc">Direct link. LinkLift will save the original file.</string>
+    <string name="preview_single_quality_desc">This source only exposes one quality option.</string>
+    <string name="preview_choose_stream">Choose a resolution or audio stream.</string>
+    <string name="preview_video">Video</string>
+    <string name="preview_audio">Audio</string>
+    <string name="preview_audio_only">Audio only</string>
+    <string name="preview_audio_only_desc">This item only has audio streams.</string>
+    <string name="preview_no_matching_formats">No matching formats for the current filter.</string>
+    <string name="preview_mux_desc">Muxes video and audio. Saves to Download/LinkLift.</string>
+    <string name="preview_selected">Selected</string>
+    <string name="preview_hide_video">Hide video preview (save data)</string>
+    <string name="preview_unavailable_title">Preview unavailable</string>
+    <string name="preview_unavailable_desc">This source cannot be previewed yet.</string>
+    <string name="preview_play_video_preview">Play Video Preview</string>
+    <string name="preview_audio_ready">Your audio file is ready to preview and download.</string>
+    <string name="preview_save_location">Save location</string>
+    <string name="preview_change">Change</string>
+    <plurals name="preview_download_selected">
+        <item quantity="one">Download %1$d selected item</item>
+        <item quantity="other">Download %1$d selected items</item>
+    </plurals>
+    <plurals name="preview_video_qualities_count">
+        <item quantity="one">%1$d quality</item>
+        <item quantity="other">%1$d qualities</item>
+    </plurals>
+    <plurals name="preview_audio_streams_count">
+        <item quantity="one">%1$d stream</item>
+        <item quantity="other">%1$d streams</item>
+    </plurals>
+
+    <!-- Batch Screen -->
+    <string name="batch_choose_folder">Choose Batch Folder</string>
+    <string name="batch_items_shown">Items shown</string>
+    <string name="batch_total_available">Total available</string>
+    <string name="batch_selected">Selected</string>
+    <string name="batch_showing_first">Showing first %1$d of %2$d items. Open source link to download the rest.</string>
+    <string name="batch_large_notice">Large batch. Nothing selected by default. Check the items you want to download.</string>
+    <string name="batch_resolving_links">Resolving links…</string>
+    <string name="batch_complete">Batch complete</string>
+    <string name="batch_format">Format</string>
+    <string name="batch_ask_every_time">Ask every time (tap to set)</string>
+    <string name="batch_video">Video</string>
+    <string name="batch_change_quality">Change quality</string>
+    <string name="batch_audio_only">Audio only</string>
+    <string name="batch_queuing">Queuing downloads…</string>
+    <string name="batch_select_items_to_download">Select items to download</string>
+    <string name="batch_stop">Stop batch</string>
+    <string name="batch_cancel">Cancel</string>
+    <string name="batch_entries_count">Entries (%1$d)</string>
+    <string name="batch_selected_count">%1$d selected</string>
+    <string name="batch_clear">Clear</string>
+    <plurals name="batch_download_selected">
+        <item quantity="one">Download %1$d %2$s</item>
+        <item quantity="other">Download %1$d %2$ss</item>
+    </plurals>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_download_location">Download location</string>
+    <string name="settings_wifi_only">Download on Wi-Fi only</string>
+    <string name="settings_wifi_only_desc">Only download when connected to Wi-Fi.</string>
+    <string name="settings_notifications">Completion notifications</string>
+    <string name="settings_notifications_desc">Show notification when a download completes (requires permission on Android 13+).</string>
+    <string name="settings_video_preview">Video preview</string>
+    <string name="settings_video_preview_desc">Stream video directly in the preview screen. Turn off to hide player and show video thumbnail.</string>
+    <string name="settings_subtitles">Download subtitles / lyrics</string>
+    <string name="settings_subtitles_desc">Save subtitles and lyrics (.srt) alongside media files when available.</string>
+    <string name="settings_thumbnails">Download video thumbnail</string>
+    <string name="settings_thumbnails_desc">Save the video thumbnail image (.jpg, .webp) alongside media files.</string>
+    <string name="settings_descriptions">Save video description</string>
+    <string name="settings_descriptions_desc">Save video details and description (.txt) alongside media files.</string>
+    <string name="settings_default_format_quality">Default format &amp; quality</string>
+    <string name="settings_default_format_quality_desc">Preferences used to pre-select formats on preview. You can always change this per link.</string>
+    <string name="settings_target_video_quality">Target video quality</string>
+    <string name="settings_preferred_video_codec">Preferred video codec &amp; container</string>
+    <string name="settings_preferred_video_codec_desc">When multiple formats match your target resolution (e.g. 1080p MP4 vs 1080p WebM).</string>
+    <string name="settings_preferred_audio_codec">Preferred audio codec &amp; container</string>
+    <string name="settings_preferred_audio_codec_desc">Default stream format when saving audio-only tracks.</string>
+    <string name="settings_file_exists">When file already exists</string>
+    <string name="settings_file_exists_desc">Action to take when a file with the same name already exists in storage.</string>
+    <string name="settings_playlist_limit">Playlist item limit</string>
+    <string name="settings_playlist_limit_desc">Maximum number of items to load when analyzing playlists or bulk links.</string>
+    <string name="settings_youtube_auth">YouTube &amp; Cookies Authentication</string>
 </resources>

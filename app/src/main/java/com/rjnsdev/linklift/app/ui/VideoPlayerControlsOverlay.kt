@@ -26,8 +26,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.media3.ui.AspectRatioFrameLayout
+import com.rjnsdev.linklift.app.R
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftAccentBright
 
 @Composable
@@ -69,7 +71,7 @@ internal fun BoxScope.VideoPlayerControlsOverlay(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = if (isFull) "Exit Fullscreen" else "Back",
+                    contentDescription = stringResource(if (isFull) R.string.player_exit_fullscreen else R.string.player_back),
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
@@ -99,14 +101,14 @@ internal fun BoxScope.VideoPlayerControlsOverlay(
                     if (hasCc) {
                         onSubtitleToggle()
                     } else {
-                        Toast.makeText(context, "No CC available for this video", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.player_no_cc), Toast.LENGTH_SHORT).show()
                     }
                 },
                 modifier = Modifier.size(36.dp),
             ) {
                 Icon(
                     imageVector = if (hasCc && selectedSubtitleIndex >= 0) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
-                    contentDescription = if (hasCc) "Closed Captions" else "CC Not Available",
+                    contentDescription = stringResource(if (hasCc) R.string.player_cc else R.string.player_cc_unavailable),
                     tint = when {
                         !hasCc -> Color.White.copy(alpha = 0.35f)
                         selectedSubtitleIndex >= 0 -> LinkLiftAccentBright
@@ -123,7 +125,7 @@ internal fun BoxScope.VideoPlayerControlsOverlay(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.AspectRatio,
-                    contentDescription = "Aspect Ratio",
+                    contentDescription = stringResource(R.string.player_aspect_ratio),
                     tint = if (resizeMode != AspectRatioFrameLayout.RESIZE_MODE_FIT) LinkLiftAccentBright else Color.White,
                     modifier = Modifier.size(20.dp),
                 )
@@ -136,7 +138,7 @@ internal fun BoxScope.VideoPlayerControlsOverlay(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "Player Settings",
+                    contentDescription = stringResource(R.string.player_settings),
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
@@ -149,7 +151,7 @@ internal fun BoxScope.VideoPlayerControlsOverlay(
             ) {
                 Icon(
                     imageVector = if (isFull) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                    contentDescription = "Toggle Fullscreen",
+                    contentDescription = stringResource(R.string.player_toggle_fullscreen),
                     tint = Color.White,
                     modifier = Modifier.size(22.dp),
                 )

@@ -36,12 +36,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import com.rjnsdev.linklift.app.MediaFormat
+import com.rjnsdev.linklift.app.R
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftCard
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextSecondary
 
@@ -70,12 +72,12 @@ internal fun VideoPlayerSettingsSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Player Controls & Settings",
+                    text = stringResource(R.string.player_settings_title),
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.White,
                 )
                 IconButton(onClick = { onEvent(VideoPlayerSettingsEvent.Dismiss) }) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.player_close), tint = Color.White)
                 }
             }
 
@@ -88,14 +90,14 @@ internal fun VideoPlayerSettingsSheet(
                 // Rewind 10s
                 PlayerActionButton(
                     icon = Icons.Rounded.FastRewind,
-                    label = "-10s",
+                    label = stringResource(R.string.player_rewind_10s),
                     onClick = { onEvent(VideoPlayerSettingsEvent.SeekRelative(-10_000L)) },
                 )
 
                 // Mute / Unmute
                 PlayerActionButton(
                     icon = if (state.isMuted) Icons.AutoMirrored.Rounded.VolumeMute else Icons.AutoMirrored.Rounded.VolumeUp,
-                    label = if (state.isMuted) "Unmute" else "Mute",
+                    label = stringResource(if (state.isMuted) R.string.player_unmute else R.string.player_mute),
                     isActive = state.isMuted,
                     onClick = { onEvent(VideoPlayerSettingsEvent.MutedChange(!state.isMuted)) },
                 )
@@ -103,7 +105,7 @@ internal fun VideoPlayerSettingsSheet(
                 // Repeat toggle
                 PlayerActionButton(
                     icon = if (state.isLooping) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                    label = if (state.isLooping) "Looping" else "Loop Off",
+                    label = stringResource(if (state.isLooping) R.string.player_looping else R.string.player_loop_off),
                     isActive = state.isLooping,
                     onClick = { onEvent(VideoPlayerSettingsEvent.LoopingChange(!state.isLooping)) },
                 )
@@ -111,7 +113,7 @@ internal fun VideoPlayerSettingsSheet(
                 // Fast Forward 10s
                 PlayerActionButton(
                     icon = Icons.Rounded.FastForward,
-                    label = "+10s",
+                    label = stringResource(R.string.player_forward_10s),
                     onClick = { onEvent(VideoPlayerSettingsEvent.SeekRelative(10_000L)) },
                 )
             }
@@ -119,7 +121,7 @@ internal fun VideoPlayerSettingsSheet(
             // Playback Speed Selector
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Playback Speed (${state.playbackSpeed}x)",
+                    text = stringResource(R.string.player_speed_title, state.playbackSpeed),
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
                 )
@@ -146,7 +148,7 @@ internal fun VideoPlayerSettingsSheet(
             if (state.availableFormats.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Video Quality",
+                        text = stringResource(R.string.player_video_quality),
                         style = MaterialTheme.typography.titleMedium,
                         color = Color.White,
                     )
@@ -174,7 +176,7 @@ internal fun VideoPlayerSettingsSheet(
             // Aspect Ratio / Scaling Mode
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Aspect Ratio Mode",
+                    text = stringResource(R.string.player_aspect_ratio_mode),
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
                 )
@@ -183,10 +185,10 @@ internal fun VideoPlayerSettingsSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     val modes = listOf(
-                        ResizeModeOption(AspectRatioFrameLayout.RESIZE_MODE_FIT, "Fit"),
-                        ResizeModeOption(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, "Zoom"),
-                        ResizeModeOption(AspectRatioFrameLayout.RESIZE_MODE_FILL, "Fill"),
-                        ResizeModeOption(AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH, "Fixed Width"),
+                        ResizeModeOption(AspectRatioFrameLayout.RESIZE_MODE_FIT, stringResource(R.string.player_fit)),
+                        ResizeModeOption(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, stringResource(R.string.player_zoom)),
+                        ResizeModeOption(AspectRatioFrameLayout.RESIZE_MODE_FILL, stringResource(R.string.player_fill)),
+                        ResizeModeOption(AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH, stringResource(R.string.player_fixed_width)),
                     )
                     modes.forEach { option ->
                         FilterChip(
@@ -205,13 +207,13 @@ internal fun VideoPlayerSettingsSheet(
             // Subtitle Track Selection
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Subtitles / Closed Captions",
+                    text = stringResource(R.string.player_subtitles_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
                 )
                 if (state.availableSubtitles.isEmpty()) {
                     Text(
-                        text = "No subtitle tracks detected in media source.",
+                        text = stringResource(R.string.player_no_subtitles),
                         style = MaterialTheme.typography.bodyMedium,
                         color = LinkLiftTextSecondary,
                     )
@@ -223,7 +225,7 @@ internal fun VideoPlayerSettingsSheet(
                         FilterChip(
                             selected = state.selectedSubtitleIndex < 0,
                             onClick = { onEvent(VideoPlayerSettingsEvent.SubtitleSelected(-1)) },
-                            label = { Text("Off") },
+                            label = { Text(stringResource(R.string.player_subtitles_off)) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = Color.White,
                                 selectedLabelColor = Color(0xFF0F0F0F),
@@ -248,7 +250,7 @@ internal fun VideoPlayerSettingsSheet(
             if (state.availableAudioTracks.size > 1) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Audio Track",
+                        text = stringResource(R.string.player_audio_track),
                         style = MaterialTheme.typography.titleMedium,
                         color = Color.White,
                     )

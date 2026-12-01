@@ -54,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.res.stringResource
+import com.rjnsdev.linklift.app.R
 import com.rjnsdev.linklift.app.ui.YouTubeAuthActivity
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftAccent
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftAccentBright
@@ -300,9 +302,9 @@ private fun LinkLiftBottomBar(
         tonalElevation = 0.dp,
     ) {
         listOf(
-            Triple(AppScreen.Home, "Home", Icons.Rounded.Home),
-            Triple(AppScreen.Downloads, "Downloads", Icons.Rounded.CloudDownload),
-            Triple(AppScreen.Settings, "Settings", Icons.Rounded.Settings),
+            Triple(AppScreen.Home, stringResource(R.string.nav_home), Icons.Rounded.Home),
+            Triple(AppScreen.Downloads, stringResource(R.string.nav_downloads), Icons.Rounded.CloudDownload),
+            Triple(AppScreen.Settings, stringResource(R.string.nav_settings), Icons.Rounded.Settings),
         ).forEach { item ->
             NavigationBarItem(
                 selected = currentScreen == item.first,

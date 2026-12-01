@@ -61,6 +61,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.rjnsdev.linklift.app.R
 import com.rjnsdev.linklift.app.ui.FolderSelectionDialog
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -105,7 +108,7 @@ internal fun PreviewScreen(
 
     if (showFolderDialog) {
         FolderSelectionDialog(
-            title = "Choose Download Folder",
+            title = stringResource(R.string.preview_choose_folder),
             selectedSubfolder = uiState.targetSubfolder,
             availableSubfolders = uiState.settings.customSubfolders,
             onSelectSubfolder = onSelectTargetSubfolder,
@@ -169,15 +172,15 @@ internal fun PreviewScreen(
                         if (platform != null) {
                             InfoChip(
                                 title = platform.name,
-                                value = "Platform",
+                                value = stringResource(R.string.preview_platform),
                                 icon = platform.icon,
                             )
                         } else {
-                            InfoChip(title = preview.host, value = "Source")
+                            InfoChip(title = preview.host, value = stringResource(R.string.preview_source))
                         }
-                        InfoChip(title = formatBytes(currentItem.fileSizeBytes), value = "Size")
-                        currentItem.durationMs?.let { InfoChip(title = formatDuration(it), value = "Duration") }
-                        currentItem.resolution?.let { InfoChip(title = it, value = "Resolution") }
+                        InfoChip(title = formatBytes(currentItem.fileSizeBytes), value = stringResource(R.string.preview_size))
+                        currentItem.durationMs?.let { InfoChip(title = formatDuration(it), value = stringResource(R.string.preview_duration)) }
+                        currentItem.resolution?.let { InfoChip(title = it, value = stringResource(R.string.preview_resolution)) }
                     }
                 }
             }
@@ -188,11 +191,11 @@ internal fun PreviewScreen(
                 NeonCard {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         TitleActionRow(
-                            title = "Post items",
-                            action = "$selectedCount of ${preview.items.size} selected",
+                            title = stringResource(R.string.preview_post_items),
+                            action = stringResource(R.string.preview_items_selected, selectedCount, preview.items.size),
                         )
                         Text(
-                            text = "Tap a chip to preview an item. Check the items you want to download.",
+                            text = stringResource(R.string.preview_tap_to_preview),
                             style = MaterialTheme.typography.bodyMedium,
                             color = LinkLiftTextSecondary,
                         )
@@ -250,13 +253,13 @@ internal fun PreviewScreen(
                                 onClick = onSelectAllItems,
                                 enabled = selectedCount < preview.items.size,
                             ) {
-                                Text("Select all")
+                                Text(stringResource(R.string.preview_select_all))
                             }
                             TextButton(
                                 onClick = onClearItemSelection,
                                 enabled = selectedCount > 0,
                             ) {
-                                Text("Clear")
+                                Text(stringResource(R.string.preview_clear))
                             }
                         }
                     }
@@ -313,7 +316,7 @@ internal fun PreviewScreen(
                     tint = Color(0xFF0F0F0F),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                val baseLabel = if (hasMultipleItems) "Download current item" else "Download"
+                val baseLabel = if (hasMultipleItems) stringResource(R.string.preview_download_current) else stringResource(R.string.preview_download)
                 val sizeHint = selectedFormat?.fileSizeBytes
                     ?.let { formatBytes(it) }
                     ?.takeIf { it != "Unknown" }
@@ -340,9 +343,9 @@ internal fun PreviewScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         if (selectedCount > 0) {
-                            "Download $selectedCount selected item${if (selectedCount == 1) "" else "s"}"
+                            pluralStringResource(R.plurals.preview_download_selected, selectedCount, selectedCount)
                         } else {
-                            "Select items to download"
+                            stringResource(R.string.preview_select_items_to_download)
                         }
                     )
                 }
@@ -369,7 +372,7 @@ internal fun FormatPickerCard(
     NeonCard {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TitleActionRow(
-                title = "Format",
+                title = stringResource(R.string.preview_format),
                 action = preferredPreset.label,
             )
 
@@ -377,9 +380,9 @@ internal fun FormatPickerCard(
                 !hasAnyFormats -> {
                     Text(
                         text = if (preview.isDirectLink) {
-                            "Direct link. LinkLift will save the original file."
+                            stringResource(R.string.preview_direct_link_desc)
                         } else {
-                            "This source only exposes one quality option."
+                            stringResource(R.string.preview_single_quality_desc)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = LinkLiftTextSecondary,
@@ -387,7 +390,7 @@ internal fun FormatPickerCard(
                 }
                 else -> {
                     Text(
-                        text = "Choose a resolution or audio stream.",
+                        text = stringResource(R.string.preview_choose_stream),
                         style = MaterialTheme.typography.bodyMedium,
                         color = LinkLiftTextSecondary,
                     )
@@ -422,20 +425,20 @@ internal fun FormatPickerCard(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Videocam,
-                                        contentDescription = "Video",
+                                        contentDescription = stringResource(R.string.preview_video),
                                         tint = if (isVideoActive) Color.White else LinkLiftTextSecondary,
                                         modifier = Modifier.size(24.dp),
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Video",
+                                            text = stringResource(R.string.preview_video),
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = if (isVideoActive) FontWeight.Bold else FontWeight.Medium,
                                             color = if (isVideoActive) Color.White else LinkLiftTextSecondary,
                                         )
                                         if (videoFormatsCount > 0) {
                                             Text(
-                                                text = "$videoFormatsCount ${if (videoFormatsCount == 1) "quality" else "qualities"}",
+                                                text = pluralStringResource(R.plurals.preview_video_qualities_count, videoFormatsCount, videoFormatsCount),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = LinkLiftTextSecondary,
                                             )
@@ -466,20 +469,20 @@ internal fun FormatPickerCard(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Audiotrack,
-                                        contentDescription = "Audio",
+                                        contentDescription = stringResource(R.string.preview_audio),
                                         tint = if (isAudioActive) Color.White else LinkLiftTextSecondary,
                                         modifier = Modifier.size(24.dp),
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Audio",
+                                            text = stringResource(R.string.preview_audio),
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = if (isAudioActive) FontWeight.Bold else FontWeight.Medium,
                                             color = if (isAudioActive) Color.White else LinkLiftTextSecondary,
                                         )
                                         if (audioFormatsCount > 0) {
                                             Text(
-                                                text = "$audioFormatsCount ${if (audioFormatsCount == 1) "stream" else "streams"}",
+                                                text = pluralStringResource(R.plurals.preview_audio_streams_count, audioFormatsCount, audioFormatsCount),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = LinkLiftTextSecondary,
                                             )
@@ -508,12 +511,12 @@ internal fun FormatPickerCard(
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Audio only",
+                                        text = stringResource(R.string.preview_audio_only),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = Color.White,
                                     )
                                     Text(
-                                        text = "This item only has audio streams.",
+                                        text = stringResource(R.string.preview_audio_only_desc),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = LinkLiftTextSecondary,
                                     )
@@ -524,7 +527,7 @@ internal fun FormatPickerCard(
 
                     if (formats.isEmpty()) {
                         Text(
-                            text = "No matching formats for the current filter.",
+                            text = stringResource(R.string.preview_no_matching_formats),
                             style = MaterialTheme.typography.bodyMedium,
                             color = LinkLiftTextSecondary,
                         )
@@ -602,7 +605,7 @@ internal fun FormatRow(
                 }
                 if (format.requiresMerge) {
                     Text(
-                        text = "Muxes video and audio. Saves to Download/LinkLift.",
+                        text = stringResource(R.string.preview_mux_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = LinkLiftTextSecondary.copy(alpha = 0.85f),
                     )
@@ -614,7 +617,7 @@ internal fun FormatRow(
             if (isSelected) {
                 Icon(
                     imageVector = Icons.Rounded.Bolt,
-                    contentDescription = "Selected",
+                    contentDescription = stringResource(R.string.preview_selected),
                     tint = Color.White,
                     modifier = Modifier.padding(top = 2.dp),
                 )
@@ -746,7 +749,7 @@ internal fun MediaHero(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Hide video preview (save data)",
+                                text = stringResource(R.string.preview_hide_video),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = LinkLiftTextSecondary,
                             )
@@ -763,8 +766,8 @@ internal fun MediaHero(
         MediaKind.Audio -> AudioPreviewCard(item = item)
         MediaKind.Unknown -> EmptyStateCard(
             icon = Icons.Rounded.ErrorOutline,
-            title = "Preview unavailable",
-            subtitle = "This source cannot be previewed yet.",
+            title = stringResource(R.string.preview_unavailable_title),
+            subtitle = stringResource(R.string.preview_unavailable_desc),
         )
     }
 }
@@ -816,7 +819,7 @@ private fun VideoThumbnailCard(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = "Play Video Preview",
+                    contentDescription = stringResource(R.string.preview_play_video_preview),
                     tint = Color.White,
                     modifier = Modifier
                         .padding(18.dp)
@@ -924,7 +927,7 @@ private fun AudioPreviewCard(item: PreviewMediaItem) {
                 color = Color.White,
             )
             Text(
-                text = "Your audio file is ready to preview and download.",
+                text = stringResource(R.string.preview_audio_ready),
                 style = MaterialTheme.typography.bodyMedium,
                 color = LinkLiftTextSecondary,
             )
@@ -966,7 +969,7 @@ internal fun DownloadDestinationChip(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Save location",
+                    text = stringResource(R.string.preview_save_location),
                     style = MaterialTheme.typography.labelSmall,
                     color = LinkLiftTextSecondary,
                 )
@@ -980,7 +983,7 @@ internal fun DownloadDestinationChip(
                 )
             }
             Text(
-                text = "Change",
+                text = stringResource(R.string.preview_change),
                 style = MaterialTheme.typography.labelMedium,
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,

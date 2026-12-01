@@ -61,9 +61,10 @@ class PlaylistRetrySubfolderTest {
 
         // 3. Resolve retry subfolder using LinkLiftViewModel resolution hierarchy
         val resolvedSubfolder = failedEntry.subfolder?.takeIf { it.isNotBlank() }
-            ?: (if (isMergeJobDownloadId(failedEntry.id)) {
-                MergeJobStore.snapshot().values.firstOrNull { mergeJobToDownloadId(it.id) == failedEntry.id }?.subfolder
-            } else null)?.takeIf { it.isNotBlank() }
+            ?: (when (val id = failedEntry.id) {
+                is DownloadId.Merge -> MergeJobStore.snapshot()[id.jobId]?.subfolder
+                is DownloadId.System -> null
+            })?.takeIf { it.isNotBlank() }
             ?: MergeJobStore.snapshot().values.firstOrNull { it.sourceUrl == failedEntry.sourceUrl }?.subfolder?.takeIf { it.isNotBlank() }
             ?: extractSubfolderFromUriString(failedEntry.localUri)
             ?: ""

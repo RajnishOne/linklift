@@ -31,6 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import com.rjnsdev.linklift.app.R
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftError
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftSurface
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextMuted
@@ -65,7 +68,7 @@ internal fun DeleteDownloadsConfirmationDialog(
         },
         title = {
             Text(
-                text = if (count == 1) "Delete 1 download?" else "Delete $count downloads?",
+                text = pluralStringResource(R.plurals.dialog_delete_title, count, count),
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White,
                 fontWeight = FontWeight.SemiBold,
@@ -74,11 +77,7 @@ internal fun DeleteDownloadsConfirmationDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = if (count == 1) {
-                        "Are you sure you want to remove this download?"
-                    } else {
-                        "Are you sure you want to remove these $count downloads?"
-                    },
+                    text = pluralStringResource(R.plurals.dialog_delete_message, count, count),
                     style = MaterialTheme.typography.bodyMedium,
                     color = LinkLiftTextSecondary,
                 )
@@ -110,16 +109,16 @@ internal fun DeleteDownloadsConfirmationDialog(
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "Delete files from device",
+                                text = stringResource(R.string.dialog_delete_from_storage),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Color.White,
                             )
                             Text(
                                 text = if (deleteFilesFromStorage) {
-                                    "Permanently removes files from storage to free up space."
+                                    stringResource(R.string.dialog_delete_from_storage_desc_active)
                                 } else {
-                                    "Files will remain in Download/LinkLift."
+                                    stringResource(R.string.dialog_delete_from_storage_desc_inactive)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = LinkLiftTextMuted,
@@ -138,7 +137,13 @@ internal fun DeleteDownloadsConfirmationDialog(
                 ),
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text(if (deleteFilesFromStorage) "Delete" else "Remove from list")
+                Text(
+                    if (deleteFilesFromStorage) {
+                        stringResource(R.string.dialog_delete_confirm)
+                    } else {
+                        stringResource(R.string.dialog_delete_remove_list)
+                    }
+                )
             }
         },
         dismissButton = {
@@ -146,7 +151,7 @@ internal fun DeleteDownloadsConfirmationDialog(
                 onClick = onDismiss,
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text("Cancel", color = LinkLiftTextSecondary)
+                Text(stringResource(R.string.dialog_cancel), color = LinkLiftTextSecondary)
             }
         },
     )
