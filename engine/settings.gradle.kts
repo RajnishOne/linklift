@@ -23,3 +23,4 @@ dependencyResolutionManagement {
 rootProject.name = "linklift-engine"
 include(":engine-core")
 include(":engine-mp3")
+include(":engine-download")

@@ -1,11 +1,10 @@
-package com.rjnsdev.linklift.app.util
+package com.rjnsdev.linklift.engine.download
 
 import com.rjnsdev.linklift.engine.model.*
 import com.rjnsdev.linklift.engine.util.*
 
 import com.rjnsdev.linklift.engine.model.MediaFormat
 import com.rjnsdev.linklift.engine.model.MediaKind
-import com.rjnsdev.linklift.app.MergeDownloadService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -236,41 +235,41 @@ class SupportedSourcesUrlTest {
         val urlWithClen = "https://rr1---sn.googlevideo.com/videoplayback?expire=123&clen=4567890"
         assertEquals(
             4567890L,
-            MergeDownloadService.resolveGoogleVideoExpectedSize(urlWithClen, null),
+            MediaDownloader.resolveGoogleVideoExpectedSize(urlWithClen, null),
         )
         // clen in query takes precedence over metadata
         assertEquals(
             4567890L,
-            MergeDownloadService.resolveGoogleVideoExpectedSize(urlWithClen, 12345L),
+            MediaDownloader.resolveGoogleVideoExpectedSize(urlWithClen, 12345L),
         )
 
         // When clen is absent from URL query params, falls back to format metadata size
         val urlWithoutClen = "https://rr1---sn.googlevideo.com/videoplayback?expire=123&nsig=abc"
         assertEquals(
             987654321L,
-            MergeDownloadService.resolveGoogleVideoExpectedSize(urlWithoutClen, 987654321L),
+            MediaDownloader.resolveGoogleVideoExpectedSize(urlWithoutClen, 987654321L),
         )
 
         // When both clen and metadata are absent or non-positive, returns null (dynamically discovered via Content-Range)
-        assertNull(MergeDownloadService.resolveGoogleVideoExpectedSize(urlWithoutClen, null))
-        assertNull(MergeDownloadService.resolveGoogleVideoExpectedSize(urlWithoutClen, 0L))
-        assertNull(MergeDownloadService.resolveGoogleVideoExpectedSize(urlWithoutClen, -1L))
+        assertNull(MediaDownloader.resolveGoogleVideoExpectedSize(urlWithoutClen, null))
+        assertNull(MediaDownloader.resolveGoogleVideoExpectedSize(urlWithoutClen, 0L))
+        assertNull(MediaDownloader.resolveGoogleVideoExpectedSize(urlWithoutClen, -1L))
     }
 
     @Test
     fun testParseContentRangeTotal() {
-        assertEquals(52428800L, MergeDownloadService.parseContentRangeTotal("bytes 0-10485759/52428800"))
-        assertEquals(10485760L, MergeDownloadService.parseContentRangeTotal("bytes 0-10485759/10485760"))
-        assertEquals(123456789L, MergeDownloadService.parseContentRangeTotal("bytes 1000-2000/123456789"))
+        assertEquals(52428800L, MediaDownloader.parseContentRangeTotal("bytes 0-10485759/52428800"))
+        assertEquals(10485760L, MediaDownloader.parseContentRangeTotal("bytes 0-10485759/10485760"))
+        assertEquals(123456789L, MediaDownloader.parseContentRangeTotal("bytes 1000-2000/123456789"))
 
         // Unbounded or unknown total size returns null
-        assertNull(MergeDownloadService.parseContentRangeTotal("bytes 0-10485759/*"))
-        assertNull(MergeDownloadService.parseContentRangeTotal("bytes */*"))
-        assertNull(MergeDownloadService.parseContentRangeTotal(null))
-        assertNull(MergeDownloadService.parseContentRangeTotal(""))
-        assertNull(MergeDownloadService.parseContentRangeTotal("invalid-header"))
-        assertNull(MergeDownloadService.parseContentRangeTotal("bytes 0-10485759/0"))
-        assertNull(MergeDownloadService.parseContentRangeTotal("bytes 0-10485759/-1"))
+        assertNull(MediaDownloader.parseContentRangeTotal("bytes 0-10485759/*"))
+        assertNull(MediaDownloader.parseContentRangeTotal("bytes */*"))
+        assertNull(MediaDownloader.parseContentRangeTotal(null))
+        assertNull(MediaDownloader.parseContentRangeTotal(""))
+        assertNull(MediaDownloader.parseContentRangeTotal("invalid-header"))
+        assertNull(MediaDownloader.parseContentRangeTotal("bytes 0-10485759/0"))
+        assertNull(MediaDownloader.parseContentRangeTotal("bytes 0-10485759/-1"))
     }
 
     @Test

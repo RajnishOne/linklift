@@ -1,4 +1,4 @@
-package com.rjnsdev.linklift.app
+package com.rjnsdev.linklift.engine.download
 
 import com.rjnsdev.linklift.engine.model.*
 import com.rjnsdev.linklift.engine.util.*
@@ -200,7 +200,7 @@ class MediaFormatMergeTest {
         // Decode order (DTS): I(0), P(66000), B(33000), B(49500), P(132000), B(99000)
         val decodeOrderRawPts = listOf(0L, 66_000L, 33_000L, 49_500L, 132_000L, 99_000L)
         val calculatedVideoPts = decodeOrderRawPts.map { raw ->
-            MergeDownloadService.calculateSamplePts(raw, isAudio = false, firstPtsOffset = 0L)
+            MediaMuxing.calculateSamplePts(raw, isAudio = false, firstPtsOffset = 0L)
         }
 
         // B-frame PTS must be preserved exactly in decode order for container presentation
@@ -215,7 +215,7 @@ class MediaFormatMergeTest {
         val audioRawPts = listOf(0L, 23_000L, 23_000L, 20_000L, 46_000L)
         var lastAudioPts = -1L
         val calculatedAudioPts = audioRawPts.map { raw ->
-            val pts = MergeDownloadService.calculateSamplePts(raw, isAudio = true, lastAudioPts = lastAudioPts)
+            val pts = MediaMuxing.calculateSamplePts(raw, isAudio = true, lastAudioPts = lastAudioPts)
             lastAudioPts = pts
             pts
         }

@@ -1,4 +1,5 @@
-package com.rjnsdev.linklift.app
+package com.rjnsdev.linklift.engine.download
+
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

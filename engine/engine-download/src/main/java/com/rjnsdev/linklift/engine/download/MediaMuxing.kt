@@ -1,4 +1,4 @@
-package com.rjnsdev.linklift.app.util
+package com.rjnsdev.linklift.engine.download
 
 import com.rjnsdev.linklift.engine.model.*
 
@@ -7,7 +7,6 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.os.Build
-import com.rjnsdev.linklift.app.MergeDownloadService
 import kotlinx.coroutines.CancellationException
 import java.io.File
 import java.nio.ByteBuffer
@@ -16,7 +15,7 @@ import java.nio.ByteBuffer
  * Muxes a video-only and an audio-only stream into MP4/WebM without re-encoding.
  * No Service/Context dependency (part of the future engine-download module).
  */
-internal object MediaMuxing {
+object MediaMuxing {
 
     /** Where [muxFiles] writes: a file path, or an open "rw" descriptor (MediaStore, API 26+). */
     sealed interface MuxOutput {
@@ -189,13 +188,13 @@ internal object MediaMuxing {
                     firstVideoPts = rawPts
                     rawPts
                 }
-                MergeDownloadService.calculateSamplePts(rawPts, isAudio = false, lastAudioPts = -1L, firstPtsOffset = offset)
+                calculateSamplePts(rawPts, isAudio = false, lastAudioPts = -1L, firstPtsOffset = offset)
             } else {
                 val offset = firstAudioPts ?: run {
                     firstAudioPts = rawPts
                     rawPts
                 }
-                val samplePts = MergeDownloadService.calculateSamplePts(rawPts, isAudio = true, lastAudioPts = lastAudioPts, firstPtsOffset = offset)
+                val samplePts = calculateSamplePts(rawPts, isAudio = true, lastAudioPts = lastAudioPts, firstPtsOffset = offset)
                 lastAudioPts = samplePts
                 samplePts
             }
@@ -223,6 +222,28 @@ internal object MediaMuxing {
                 samplesSinceCancelCheck = 0
                 if (isCancelled()) throw CancellationException("Muxing cancelled")
             }
+        }
+    }
+
+    /** Normalised PTS for a sample; video keeps container PTS order (B-frames, #15). */
+    fun calculateSamplePts(
+        rawPts: Long,
+        isAudio: Boolean,
+        lastAudioPts: Long = -1L,
+        firstPtsOffset: Long = 0L,
+    ): Long {
+        val normalizedPts = if (firstPtsOffset < 0L) {
+            maxOf(rawPts - firstPtsOffset, 0L)
+        } else {
+            maxOf(rawPts, 0L)
+        }
+        return if (isAudio) {
+            if (normalizedPts <= lastAudioPts) lastAudioPts + 1L else normalizedPts
+        } else {
+            // Video frames (especially H.264 / H.265 with B-frames) arrive in decode order (DTS).
+            // Their presentation timestamps (PTS) are naturally non-monotonic.
+            // We must preserve the original container presentation timestamps to prevent frame judder and stutter.
+            normalizedPts
         }
     }
 }

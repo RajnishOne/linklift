@@ -1,6 +1,5 @@
-package com.rjnsdev.linklift.app
+package com.rjnsdev.linklift.engine.download
 
-import com.rjnsdev.linklift.engine.model.*
 
 import android.content.ContentResolver
 import android.content.Context
@@ -12,7 +11,6 @@ import android.os.Bundle
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.rjnsdev.linklift.app.util.DownloadPublisher
 import kotlinx.coroutines.CancellationException
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -35,7 +33,9 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class MuxPublishInstrumentedTest {
 
-    private val subfolder = "linklift-instrumented-test"
+    // A dedicated root folder so the test never touches a real app's Download/<app> folder.
+    private val folder = DownloadFolder("LinkLiftEngineTest")
+    private val subfolder = "instrumented"
     private lateinit var appContext: Context
     private lateinit var resolver: ContentResolver
     private lateinit var publisher: DownloadPublisher
@@ -49,7 +49,7 @@ class MuxPublishInstrumentedTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         appContext = instrumentation.targetContext
         resolver = appContext.contentResolver
-        publisher = DownloadPublisher(appContext)
+        publisher = DownloadPublisher(appContext, folder)
         video = copyAsset(instrumentation.context, "mux/video_only.mp4")
         audio = copyAsset(instrumentation.context, "mux/audio.m4a")
         opus = copyAsset(instrumentation.context, "mux/audio_opus.webm")
@@ -140,7 +140,7 @@ class MuxPublishInstrumentedTest {
     private fun testRows(): List<Pair<String, Int>> {
         val args = Bundle().apply {
             putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?")
-            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("%LinkLift/$subfolder%"))
+            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("%${folder.rootName}/$subfolder%"))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
             }
@@ -154,7 +154,7 @@ class MuxPublishInstrumentedTest {
     private fun deleteTestRows() {
         val args = Bundle().apply {
             putString(ContentResolver.QUERY_ARG_SQL_SELECTION, "${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?")
-            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("%LinkLift/$subfolder%"))
+            putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, arrayOf("%${folder.rootName}/$subfolder%"))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
             }

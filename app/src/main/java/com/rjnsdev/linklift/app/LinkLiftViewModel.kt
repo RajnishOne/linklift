@@ -9,8 +9,8 @@ import com.rjnsdev.linklift.app.extractor.PythonMediaResolver
 import com.rjnsdev.linklift.engine.model.ExtractedPageMedia
 import com.rjnsdev.linklift.app.storage.StructuredDownloadStore
 import com.rjnsdev.linklift.app.ui.SettingsEvent
-import com.rjnsdev.linklift.app.util.FileConflictResolver
-import com.rjnsdev.linklift.app.util.FileConflictResolution
+import com.rjnsdev.linklift.engine.download.FileConflictResolver
+import com.rjnsdev.linklift.engine.download.FileConflictResolution
 
 import android.app.Application
 import android.app.DownloadManager
@@ -60,12 +60,12 @@ import com.rjnsdev.linklift.engine.util.chooseFormatForPreset
 import com.rjnsdev.linklift.engine.util.PlannedOutput
 import com.rjnsdev.linklift.engine.util.mergeOutputFileName
 import com.rjnsdev.linklift.engine.util.planMergeOutput
-import com.rjnsdev.linklift.app.util.deleteDownloadedPhysicalFile
+import com.rjnsdev.linklift.engine.download.deleteDownloadedPhysicalFile
 import com.rjnsdev.linklift.engine.util.extractAllUrls
 import com.rjnsdev.linklift.app.util.extractSubfolderFromUriString
 import com.rjnsdev.linklift.engine.util.extractYouTubeThumbnailUrl
 import com.rjnsdev.linklift.app.util.findExistingBatchEntryFile
-import com.rjnsdev.linklift.app.util.findExistingMediaFile
+import com.rjnsdev.linklift.engine.download.findExistingMediaFile
 import com.rjnsdev.linklift.engine.util.isExplicitPlaylistUrl
 import com.rjnsdev.linklift.app.util.isMergeJobDownloadId
 import com.rjnsdev.linklift.engine.util.isSupportedMediaUrl
@@ -776,7 +776,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             }
 
             val conflictPolicy = uiState.value.settings.fileConflictBehavior
-            val resolution = FileConflictResolver.resolve(appContext, resolved.fileName, currentTarget, conflictPolicy)
+            val resolution = FileConflictResolver.resolve(appContext, resolved.fileName, currentTarget, conflictPolicy, LinkLiftDownloadFolder)
             if (resolution is FileConflictResolution.Skip) {
                 showToast(resolution.message)
                 _uiState.update {
@@ -838,7 +838,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val downloadLoc = defaultDownloadLocation(effectiveSubfolder)
 
         val conflictPolicy = uiState.value.settings.fileConflictBehavior
-        val resolution = FileConflictResolver.resolve(appContext, outputFileName, effectiveSubfolder, conflictPolicy)
+        val resolution = FileConflictResolver.resolve(appContext, outputFileName, effectiveSubfolder, conflictPolicy, LinkLiftDownloadFolder)
         if (resolution is FileConflictResolution.Skip) {
             showToast(resolution.message)
             _uiState.update {
@@ -1323,7 +1323,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                             PlannedOutput("mp4", "video/mp4", false)
                         }
                         val outputFileName = mergeOutputFileName(primary, planned)
-                        val resolution = FileConflictResolver.resolve(appContext, outputFileName, batchFolder, conflictPolicy)
+                        val resolution = FileConflictResolver.resolve(appContext, outputFileName, batchFolder, conflictPolicy, LinkLiftDownloadFolder)
                         if (resolution is FileConflictResolution.Skip) {
                             skipped++
                             return@let true // Treated as handled without enqueuing
@@ -1494,7 +1494,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         )
         items.forEachIndexed { index, item ->
             val conflictPolicy = uiState.value.settings.fileConflictBehavior
-            val resolution = FileConflictResolver.resolve(appContext, item.fileName, cleanSubfolder, conflictPolicy)
+            val resolution = FileConflictResolver.resolve(appContext, item.fileName, cleanSubfolder, conflictPolicy, LinkLiftDownloadFolder)
             if (resolution is FileConflictResolution.Skip) {
                 showToast("Skipped ${item.title} (already exists)")
                 return@forEachIndexed

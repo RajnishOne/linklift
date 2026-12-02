@@ -1,4 +1,4 @@
-package com.rjnsdev.linklift.app.util
+package com.rjnsdev.linklift.engine.download
 
 import android.content.ContentValues
 import android.content.Context
@@ -7,22 +7,24 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import com.rjnsdev.linklift.app.MergeDownloadService
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 
 /**
- * Writes finished downloads into Downloads/LinkLift: MediaStore on Android 10+, files on 9 and
+ * Writes finished downloads into Download/<folder>: MediaStore on Android 10+, files on 9 and
  * lower. Supports writing straight from the muxer (#53) and safe replacement (#44).
  * Extracted from MergeDownloadService so it can be instrumented-tested and moved into the
  * engine-download module.
  */
-internal class DownloadPublisher(private val context: Context) {
+class DownloadPublisher(
+    private val context: Context,
+    private val folder: DownloadFolder,
+) {
 
     /**
-     * A download being written into Downloads/LinkLift that isn't visible under its final name
+     * A download being written into Download/<folder> that isn't visible under its final name
      * yet. Write into it ([MediaStoreEntry.openForWrite] / [LegacyFile.tempFile]), then
      * [commitDownload] or [abortDownload]. Lets the muxer write straight into the destination
      * instead of a cache file that is copied afterwards (#53).
@@ -70,12 +72,7 @@ internal class DownloadPublisher(private val context: Context) {
         subfolder: String?,
         replacing: Uri?,
     ): PendingDownload.MediaStoreEntry {
-        val clean = MergeDownloadService.sanitizeSubfolder(subfolder)
-        val relativePath = if (clean.isBlank()) {
-            "${Environment.DIRECTORY_DOWNLOADS}/LinkLift"
-        } else {
-            "${Environment.DIRECTORY_DOWNLOADS}/LinkLift/$clean"
-        }
+        val relativePath = folder.relativePath(subfolder)
         val values = ContentValues().apply {
             // While replacing, use a temp name so the original keeps its name until commit (#44).
             put(MediaStore.Downloads.DISPLAY_NAME, if (replacing != null) pendingTempName(fileName, hidden = false) else fileName)
@@ -99,13 +96,7 @@ internal class DownloadPublisher(private val context: Context) {
         subfolder: String?,
         replacing: Uri?,
     ): PendingDownload.LegacyFile {
-        val clean = MergeDownloadService.sanitizeSubfolder(subfolder)
-        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        if (!dir.exists()) {
-            dir.mkdirs()
-        }
-        val baseDir = File(dir, "LinkLift")
-        val targetDir = if (clean.isBlank()) baseDir else File(baseDir, clean)
+        val targetDir = folder.legacyDirectory(subfolder)
         if (!targetDir.exists()) {
             val created = targetDir.mkdirs()
             if (!created && !targetDir.exists()) {
@@ -191,7 +182,7 @@ internal class DownloadPublisher(private val context: Context) {
         }
     }
 
-    /** Copies an already-complete file (single stream, MP3, sidecars) into Downloads/LinkLift. */
+    /** Copies an already-complete file (single stream, MP3, sidecars) into Download/<folder>. */
     fun publishToDownloads(
         source: File,
         fileName: String,
@@ -213,7 +204,7 @@ internal class DownloadPublisher(private val context: Context) {
     }
 
     /**
-     * Muxes [videoFile] + [audioFile] straight into Downloads/LinkLift (#53). Previously the muxer
+     * Muxes [videoFile] + [audioFile] straight into Download/<folder> (#53). Previously the muxer
      * wrote a full-size cache file that was then copied: one extra full write, ~1.5x peak space.
      */
     fun publishMuxed(
