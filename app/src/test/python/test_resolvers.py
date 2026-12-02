@@ -540,6 +540,11 @@ class TestGenericMediaResolver(unittest.TestCase):
             resolve_playlist("https://www.youtube.com/playlist?list=PL123", max_items="invalid")
             self.assertEqual(captured_options[-1]["playlistend"], 1000)
 
+    def test_ydl_options_set_socket_timeout(self):
+        # #58: every extraction (anonymous, cookie and fallback clients) must time out stalled reads.
+        self.assertEqual(_ydl_options()["socket_timeout"], 30)
+        self.assertEqual(_ydl_options(noplaylist=True, playlistend=1)["socket_timeout"], 30)
+
     def test_resolve_playlist_unlimited_with_entries(self):
         # Regression: "Unlimited" (max_items <= 0) made max_items_int None, and the
         # entry loop crashed on `len(out_entries) >= None` for any non-empty playlist.

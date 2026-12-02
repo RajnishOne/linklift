@@ -68,6 +68,10 @@ _YT_DLP_BASE_OPTIONS = {
     "skip_download": True,
     "format": "all",
     "proxy": "",
+    # Without a socket timeout a stalled request blocks extraction indefinitely, and Chaquopy
+    # calls can't be interrupted, so "Cancel analysis" can't free the worker (#58).
+    # Per-read timeout, not a total limit: slow-but-alive responses still complete.
+    "socket_timeout": 30,
     "extractor_args": {
         "youtube": {
             "player_client": _DEFAULT_YOUTUBE_CLIENTS_ANONYMOUS,
