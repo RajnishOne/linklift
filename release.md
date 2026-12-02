@@ -78,9 +78,12 @@ Open [`fdroid/com.rjnsdev.linklift.app.yml`](file:///Volumes/SSD/StudioProjects/
     versionCode: 20
     commit: v3.0
     subdir: app
+    submodules: true
     gradle:
       - yes
 ```
+
+> **`submodules: true` is required from 2.29 on**: the download engine is the git submodule `engine/` ([linklift-engine](https://github.com/RajnishOne/linklift-engine)). Without it F-Droid checks out an empty `engine/` and the build fails.
 
 2. **Update `CurrentVersion` and `CurrentVersionCode` at the bottom:**
 
@@ -116,6 +119,7 @@ Stage all modified and created files, commit, and push to GitHub:
 
 ```bash
 # Stage the files
+git add engine   # only if the engine submodule was bumped for this release
 git add app/build.gradle.kts
 git add fastlane/metadata/android/en-US/changelogs/<versionCode>.txt
 git add fdroid/com.rjnsdev.linklift.app.yml
