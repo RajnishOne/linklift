@@ -44,6 +44,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.rjnsdev.linklift.app.util.HttpClients
+import com.rjnsdev.linklift.app.util.MediaRequestHeaders
 import okhttp3.Request
 import org.jsoup.Jsoup
 import org.json.JSONObject
@@ -51,6 +52,9 @@ import java.io.File
 import java.util.Locale
 import com.rjnsdev.linklift.app.util.buildSafeFileName
 import com.rjnsdev.linklift.app.util.chooseFormatForPreset
+import com.rjnsdev.linklift.app.util.PlannedOutput
+import com.rjnsdev.linklift.app.util.mergeOutputFileName
+import com.rjnsdev.linklift.app.util.planMergeOutput
 import com.rjnsdev.linklift.app.util.deleteDownloadedPhysicalFile
 import com.rjnsdev.linklift.app.util.extractAllUrls
 import com.rjnsdev.linklift.app.util.extractSubfolderFromUriString
@@ -534,10 +538,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 // The UI state is reset by cancelAnalysis(); just bail.
                 throw cancellation
             } catch (error: Throwable) {
-                val isYt = isYouTubeUrl(rawUrl)
-                val hasCookies = CookieHelper.hasValidCookies(appContext)
-                val errMsg = error.message.orEmpty()
-                val needsYouTubeAuth = isYouTubeAuthRequired(isYt, hasCookies, errMsg)
+                val needsYouTubeAuth = isYouTubeSignInNeeded(rawUrl, error.message)
 
                 val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
                 _uiState.update {
@@ -643,10 +644,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Throwable) {
-                val isYt = isYouTubeUrl(rawUrl)
-                val hasCookies = CookieHelper.hasValidCookies(appContext)
-                val errMsg = error.message.orEmpty()
-                val needsYouTubeAuth = isYouTubeAuthRequired(isYt, hasCookies, errMsg)
+                val needsYouTubeAuth = isYouTubeSignInNeeded(rawUrl, error.message)
 
                 val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
                 _uiState.update {
@@ -809,30 +807,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         isPriority: Boolean = false,
     ) {
         val audioFormat = format.mergeAudio // might be null
-        val isMp3Requested = format.isAudioOnly && (
-            format.ext.equals("mp3", ignoreCase = true) ||
-            uiState.value.settings.preferredAudioFormat == AudioFormatPreference.Mp3
-        )
-        val outputExt = if (format.isAudioOnly) {
-            if (isMp3Requested) "mp3" else format.ext
-        } else when {
-            format.ext.equals("webm", ignoreCase = true) -> "webm"
-            else -> "mp4"
-        }
-        val outputMime = if (format.isAudioOnly) {
-            if (isMp3Requested) "audio/mpeg" else format.mimeType
-        } else if (outputExt == "webm") {
-            "video/webm"
-        } else {
-            "video/mp4"
-        }
-        val rawTitle = item.title.ifBlank { item.fileName.substringBeforeLast('.', item.fileName) }
-        val outputFileName = buildSafeFileName(
-            title = rawTitle,
-            ext = outputExt,
-            fallbackUrl = item.resolvedUrl,
-            mimeType = outputMime,
-        )
+        val planned = planMergeOutput(format, uiState.value.settings.preferredAudioFormat)
+        val isMp3Requested = planned.isMp3
+        val outputMime = planned.mimeType
+        val outputFileName = mergeOutputFileName(item, planned)
         val jobId = "merge-${System.currentTimeMillis()}-${(0..9999).random()}"
         val effectiveSubfolder = subfolder ?: uiState.value.targetSubfolder.takeIf { it.isNotBlank() } ?: uiState.value.settings.downloadSubfolder
         val downloadLoc = defaultDownloadLocation(effectiveSubfolder)
@@ -857,30 +835,52 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val videoUrl = if (format.isAudioOnly) "" else format.mediaUrl
         val audioUrl = audioFormat?.mediaUrl ?: (if (format.isAudioOnly) format.mediaUrl else "")
 
+        val request = MergeDownloadRequest(
+            jobId = jobId,
+            sourceUrl = sourceUrl,
+            title = item.title,
+            description = formatLabel,
+            outputFileName = effectiveOutputFileName,
+            mimeType = outputMime,
+            videoUrl = videoUrl,
+            videoExt = format.ext,
+            videoHeaders = format.httpHeaders,
+            videoSize = if (format.isAudioOnly) 0L else (format.fileSizeBytes?.let {
+                val audioSize = audioFormat?.fileSizeBytes ?: 0L
+                if (audioSize > 0L && it > audioSize) it - audioSize else it
+            } ?: 0L),
+            audioUrl = audioUrl,
+            audioExt = audioFormat?.ext ?: (if (format.isAudioOnly) format.ext else ""),
+            audioHeaders = audioFormat?.httpHeaders ?: (if (format.isAudioOnly) format.httpHeaders else emptyMap()),
+            audioSize = audioFormat?.fileSizeBytes ?: (if (format.isAudioOnly) (format.fileSizeBytes ?: 0L) else 0L),
+            subfolder = effectiveSubfolder,
+            isPriority = isPriority,
+            conflictBehavior = uiState.value.settings.fileConflictBehavior.storageKey,
+            subtitleUrl = item.subtitleUrl ?: format.subtitleUrl,
+            subtitleExt = item.subtitleExt ?: format.subtitleExt,
+            downloadSubtitles = uiState.value.settings.downloadSubtitles,
+            thumbnailUrl = item.thumbnailUrl,
+            downloadThumbnails = uiState.value.settings.downloadThumbnails,
+            videoDescription = item.description,
+            downloadDescriptions = uiState.value.settings.downloadDescriptions,
+        )
+
         if (!hasPlayableMediaUrls(format)) {
+            // Still goes through MergeDownloadService.enqueue(): with blank URLs it records the
+            // job as Failed without starting the foreground service (b731694).
             MergeDownloadService.enqueue(
                 context = appContext,
-                request = MergeDownloadRequest(
-                    jobId = jobId,
-                    sourceUrl = sourceUrl,
-                    title = item.title,
-                    description = formatLabel,
-                    outputFileName = effectiveOutputFileName,
-                    mimeType = outputMime,
+                request = request.copy(
                     videoUrl = "",
-                    videoExt = format.ext,
-                    videoHeaders = format.httpHeaders,
                     videoSize = 0L,
                     audioUrl = "",
                     audioExt = "",
                     audioHeaders = emptyMap(),
                     audioSize = 0L,
-                    subfolder = effectiveSubfolder,
-                    isPriority = isPriority,
-                    conflictBehavior = uiState.value.settings.fileConflictBehavior.storageKey,
-                    subtitleUrl = item.subtitleUrl ?: format.subtitleUrl,
-                    subtitleExt = item.subtitleExt ?: format.subtitleExt,
-                    downloadSubtitles = uiState.value.settings.downloadSubtitles,
+                    thumbnailUrl = null,
+                    downloadThumbnails = false,
+                    videoDescription = null,
+                    downloadDescriptions = false,
                 ),
             )
             _uiState.update {
@@ -894,38 +894,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
-        MergeDownloadService.enqueue(
-            context = appContext,
-            request = MergeDownloadRequest(
-                jobId = jobId,
-                sourceUrl = sourceUrl,
-                title = item.title,
-                description = formatLabel,
-                outputFileName = effectiveOutputFileName,
-                mimeType = outputMime,
-                videoUrl = videoUrl,
-                videoExt = format.ext,
-                videoHeaders = format.httpHeaders,
-                videoSize = if (format.isAudioOnly) 0L else (format.fileSizeBytes?.let {
-                    val audioSize = audioFormat?.fileSizeBytes ?: 0L
-                    if (audioSize > 0L && it > audioSize) it - audioSize else it
-                } ?: 0L),
-                audioUrl = audioUrl,
-                audioExt = audioFormat?.ext ?: (if (format.isAudioOnly) format.ext else ""),
-                audioHeaders = audioFormat?.httpHeaders ?: (if (format.isAudioOnly) format.httpHeaders else emptyMap()),
-                audioSize = audioFormat?.fileSizeBytes ?: (if (format.isAudioOnly) (format.fileSizeBytes ?: 0L) else 0L),
-                subfolder = effectiveSubfolder,
-                isPriority = isPriority,
-                conflictBehavior = uiState.value.settings.fileConflictBehavior.storageKey,
-                subtitleUrl = item.subtitleUrl ?: format.subtitleUrl,
-                subtitleExt = item.subtitleExt ?: format.subtitleExt,
-                downloadSubtitles = uiState.value.settings.downloadSubtitles,
-                thumbnailUrl = item.thumbnailUrl,
-                downloadThumbnails = uiState.value.settings.downloadThumbnails,
-                videoDescription = item.description,
-                downloadDescriptions = uiState.value.settings.downloadDescriptions,
-            ),
-        )
+        MergeDownloadService.enqueue(context = appContext, request = request)
 
         val actionLabel = if (isMp3Requested && !format.ext.equals("mp3", ignoreCase = true)) {
             "Converting"
@@ -1321,23 +1290,17 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                             preferAudioOnly = preferAudioOnly,
                         )
 
-                        // 2. Post-resolve check: exact output file name is known
-                        val rawTitle = primary.title.ifBlank { primary.fileName.substringBeforeLast('.', primary.fileName) }
-                        val isMp3 = preferAudioOnly && (
-                            chosen?.ext.equals("mp3", ignoreCase = true) ||
-                            audioPref == AudioFormatPreference.Mp3
-                        )
-                        val ext = if (preferAudioOnly) {
-                            if (isMp3) "mp3" else (chosen?.ext ?: "m4a")
-                        } else when {
-                            chosen?.ext.equals("webm", ignoreCase = true) -> "webm"
-                            else -> "mp4"
+                        // 2. Post-resolve check: predict the exact output name. Uses the same
+                        // planning as enqueueMergeJob so the prediction can't drift from it (#64).
+                        val planned = if (chosen != null) {
+                            planMergeOutput(chosen, audioPref)
+                        } else if (preferAudioOnly) {
+                            val mp3 = audioPref == AudioFormatPreference.Mp3
+                            PlannedOutput(if (mp3) "mp3" else "m4a", if (mp3) "audio/mpeg" else "audio/mp4", mp3)
+                        } else {
+                            PlannedOutput("mp4", "video/mp4", false)
                         }
-                        val mime = if (preferAudioOnly) {
-                            if (isMp3) "audio/mpeg" else (chosen?.mimeType ?: "audio/mp4")
-                        } else if (ext == "webm") "video/webm" else "video/mp4"
-
-                        val outputFileName = buildSafeFileName(rawTitle, ext, primary.resolvedUrl, mime)
+                        val outputFileName = mergeOutputFileName(primary, planned)
                         val resolution = FileConflictResolver.resolve(appContext, outputFileName, batchFolder, conflictPolicy)
                         if (resolution is FileConflictResolution.Skip) {
                             skipped++
@@ -1562,31 +1525,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                     destinationSubpath,
                 )
 
+            // addRequestHeader appends, so forward everything except the User-Agent and add
+            // exactly one (previously an extractor UA was sent twice).
             val headers = formats.getOrNull(index)?.httpHeaders.orEmpty()
-            val isGoogleVideo = item.resolvedUrl.contains("googlevideo.com")
-            val extractionUserAgent = headers.entries
-                .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
-            val effectiveUserAgent = extractionUserAgent ?: linkLiftUserAgent
-
-            if (headers.isNotEmpty()) {
-                headers.forEach { (name, value) ->
-                    val shouldSkip = isGoogleVideo && (
-                        name.equals("User-Agent", ignoreCase = true) ||
-                        name.equals("Accept", ignoreCase = true) ||
-                        name.equals("Accept-Language", ignoreCase = true) ||
-                        name.equals("Sec-Fetch-Mode", ignoreCase = true) ||
-                        name.equals("Sec-Fetch-User", ignoreCase = true) ||
-                        name.equals("Sec-Fetch-Site", ignoreCase = true) ||
-                        name.equals("Sec-Fetch-Dest", ignoreCase = true)
-                    )
-                    if (!shouldSkip) {
-                        runCatching { request.addRequestHeader(name, value) }
-                    }
-                }
-                runCatching { request.addRequestHeader("User-Agent", effectiveUserAgent) }
-            } else {
-                runCatching { request.addRequestHeader("User-Agent", effectiveUserAgent) }
+            MediaRequestHeaders.forwardable(item.resolvedUrl, headers).forEach { (name, value) ->
+                runCatching { request.addRequestHeader(name, value) }
             }
+            runCatching { request.addRequestHeader("User-Agent", MediaRequestHeaders.userAgent(headers)) }
 
             val downloadId = manager.enqueue(request)
             rememberTrackedDownload(
@@ -1871,6 +1816,23 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** Whether a failed YouTube analysis should prompt the user to sign in / import cookies. */
+    private fun isYouTubeSignInNeeded(url: String, errorMessage: String?): Boolean =
+        isYouTubeAuthRequired(isYouTubeUrl(url), CookieHelper.hasValidCookies(appContext), errorMessage.orEmpty())
+
+    /** A retry resolved no playable stream: prompt for YouTube sign-in if that's the likely cause. */
+    private fun reportRetryWithoutPlayableStream(sourceUrl: String, download: DownloadEntry, subfolder: String) {
+        if (isYouTubeUrl(sourceUrl) && !CookieHelper.hasValidCookies(appContext)) {
+            promptYouTubeAuth(
+                reason = "YouTube requires authentication to download this video.",
+                retryDownload = download.copy(subfolder = subfolder),
+            )
+            _uiState.update { it.copy(message = "Sign in to YouTube to retry this download.") }
+        } else {
+            _uiState.update { it.copy(message = "Cannot retry download: No playable media stream found.") }
+        }
+    }
+
     private suspend fun retryDownloadInternal(download: DownloadEntry) {
         val sourceUrl = download.sourceUrl ?: return
         val resolvedSubfolder = download.subfolder?.takeIf { it.isNotBlank() }
@@ -1934,21 +1896,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             if (useMergeService) {
                 val format = chosen ?: return
                 if (!hasPlayableMediaUrls(format)) {
-                    val isYt = isYouTubeUrl(sourceUrl)
-                    val hasCookies = CookieHelper.hasValidCookies(appContext)
-                    if (isYt && !hasCookies) {
-                        promptYouTubeAuth(
-                            reason = "YouTube requires authentication to download this video.",
-                            retryDownload = download.copy(subfolder = resolvedSubfolder),
-                        )
-                        _uiState.update {
-                            it.copy(message = "Sign in to YouTube to retry this download.")
-                        }
-                    } else {
-                        _uiState.update {
-                            it.copy(message = "Cannot retry download: No playable media stream found.")
-                        }
-                    }
+                    reportRetryWithoutPlayableStream(sourceUrl, download, resolvedSubfolder)
                     return
                 }
 
@@ -1972,21 +1920,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 val resolved = resolveItemForDownload(primary, chosen?.formatId)
                 val directUrl = resolved.resolvedUrl.ifBlank { chosen?.mediaUrl.orEmpty() }
                 if (directUrl.isBlank()) {
-                    val isYt = isYouTubeUrl(sourceUrl)
-                    val hasCookies = CookieHelper.hasValidCookies(appContext)
-                    if (isYt && !hasCookies) {
-                        promptYouTubeAuth(
-                            reason = "YouTube requires authentication to download this video.",
-                            retryDownload = download.copy(subfolder = resolvedSubfolder),
-                        )
-                        _uiState.update {
-                            it.copy(message = "Sign in to YouTube to retry this download.")
-                        }
-                    } else {
-                        _uiState.update {
-                            it.copy(message = "Cannot retry download: No playable media stream found.")
-                        }
-                    }
+                    reportRetryWithoutPlayableStream(sourceUrl, download, resolvedSubfolder)
                     return
                 }
 

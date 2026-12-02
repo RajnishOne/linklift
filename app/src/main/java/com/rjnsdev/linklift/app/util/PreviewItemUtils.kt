@@ -202,3 +202,36 @@ internal fun chooseFormatForPreset(
         }
     }
 }
+
+/** Container/extension/MIME the merge service will produce for a chosen format. */
+internal data class PlannedOutput(val ext: String, val mimeType: String, val isMp3: Boolean)
+
+/**
+ * Single source of truth for the merge service's output type (#64). Used both when enqueueing
+ * and when the batch loop predicts the output name for its Skip check, so the two can't drift.
+ */
+internal fun planMergeOutput(format: MediaFormat, audioPref: AudioFormatPreference): PlannedOutput {
+    if (format.isAudioOnly) {
+        val mp3 = format.ext.equals("mp3", ignoreCase = true) || audioPref == AudioFormatPreference.Mp3
+        return if (mp3) {
+            PlannedOutput(ext = "mp3", mimeType = "audio/mpeg", isMp3 = true)
+        } else {
+            PlannedOutput(ext = format.ext, mimeType = format.mimeType, isMp3 = false)
+        }
+    }
+    return if (format.ext.equals("webm", ignoreCase = true)) {
+        PlannedOutput(ext = "webm", mimeType = "video/webm", isMp3 = false)
+    } else {
+        PlannedOutput(ext = "mp4", mimeType = "video/mp4", isMp3 = false)
+    }
+}
+
+/** Output file name the merge service will use for [item] in [format]. */
+internal fun mergeOutputFileName(item: PreviewMediaItem, planned: PlannedOutput): String =
+    buildSafeFileName(
+        title = item.title.ifBlank { item.fileName.substringBeforeLast('.', item.fileName) },
+        ext = planned.ext,
+        fallbackUrl = item.resolvedUrl,
+        mimeType = planned.mimeType,
+    )
+
