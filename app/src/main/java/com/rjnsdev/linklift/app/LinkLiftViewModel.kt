@@ -2182,9 +2182,16 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 "This page returned empty content."
             }
 
-            val initialExtracted = extractMediaFromHtml(finalPageUrl, html)
+            // Parse the page once and reuse it for the title and every extraction step (#59).
+            val document = Jsoup.parse(html, finalPageUrl)
+            val pageTitle = instagramExtractor.pageTitle(document)
+            val initialExtracted = if (instagramExtractor.isInstagramHost(finalPageUrl)) {
+                instagramExtractor.extractInstagramMedia(finalPageUrl, html, document, pageTitle)
+            } else {
+                null
+            }
             val extracted = if (instagramExtractor.isInstagramReelUrl(finalPageUrl) && initialExtracted?.kind != MediaKind.Video) {
-                instagramExtractor.extractInstagramReelWithFallbacks(finalPageUrl, html)
+                instagramExtractor.extractInstagramReelWithFallbacks(finalPageUrl, pageTitle)
                     ?: initialExtracted?.takeIf { it.kind == MediaKind.Video }
             } else {
                 initialExtracted
@@ -2404,35 +2411,6 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 MediaKind.Image -> "image/*"
                 MediaKind.Unknown -> "application/octet-stream"
             }
-    }
-
-    private fun extractMediaFromHtml(
-        pageUrl: String,
-        html: String,
-    ): ExtractedPageMedia? {
-        val document = Jsoup.parse(html, pageUrl)
-        val pageTitle = sanitizedPageTitle(
-            firstNonBlank(
-                metaContent(document, "meta[property=og:title]"),
-                metaContent(document, "meta[name=twitter:title]"),
-                document.title(),
-            )
-        )
-        return if (instagramExtractor.isInstagramHost(pageUrl)) {
-            instagramExtractor.extractInstagramMedia(pageUrl, html, pageTitle)
-        } else {
-            null
-        }
-    }
-
-    private fun metaContent(
-        document: org.jsoup.nodes.Document,
-        selector: String,
-    ): String? {
-        return document.selectFirst(selector)
-            ?.attr("content")
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
     }
 
     private fun firstNonBlank(vararg values: String?): String? {
