@@ -586,6 +586,26 @@ class TestGenericMediaResolver(unittest.TestCase):
 
 class TestInstagramResolver(unittest.TestCase):
 
+    def test_instaloader_request_timeout_is_bounded(self):
+        # #59: default request_timeout is 300s; a stalled request would hang analysis for minutes.
+        from unittest.mock import patch
+        import instagram_resolver
+
+        captured = {}
+
+        class StopAfterInit(Exception):
+            pass
+
+        def fake_loader(**kwargs):
+            captured.update(kwargs)
+            raise StopAfterInit()
+
+        with patch("instagram_resolver.instaloader.Instaloader", side_effect=fake_loader):
+            with self.assertRaises(StopAfterInit):
+                instagram_resolver.resolve_instagram_shortcode("ABC123")
+        self.assertEqual(captured["request_timeout"], 20.0)
+        self.assertNotIn("max_connection_attempts", captured)  # keep Instaloader's retries
+
     def test_build_title(self):
         post1 = DummyObject(caption="Check out this cool photo!\nSecond line", owner_username="user1", shortcode="C123")
         self.assertEqual(_build_title(post1), "Check out this cool photo!")

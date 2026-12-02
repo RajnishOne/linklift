@@ -10,6 +10,8 @@ import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import java.util.concurrent.TimeUnit
 import java.net.URI
 import java.util.Locale
 
@@ -43,15 +45,7 @@ class InstagramExtractor(
         return segments.getOrNull(mediaIndex + 1)?.takeIf { it.isNotBlank() }
     }
 
-    fun instagramDescription(pageUrl: String): String {
-        val lowered = pageUrl.lowercase(Locale.ROOT)
-        return when {
-            "/reel/" in lowered -> "From a public Instagram reel"
-            "/reels/" in lowered -> "From a public Instagram reel"
-            "/p/" in lowered -> "From a public Instagram post"
-            else -> "From a public Instagram page"
-        }
-    }
+    fun instagramDescription(pageUrl: String): String = InstagramHtmlExtractor.description(pageUrl)
 
     fun inspectInstagramWithInstaloader(url: String): MediaPreview? {
         val shortcode = instagramShortcode(url) ?: return null
@@ -69,80 +63,29 @@ class InstagramExtractor(
         }.getOrNull()
     }
 
-    fun extractInstagramMedia(
-        pageUrl: String,
-        html: String,
-        pageTitle: String?,
-    ): ExtractedPageMedia? {
-        val normalizedHtml = normalizeEscapedHtml(html)
-        val document = Jsoup.parse(html, pageUrl)
-
-        val videoCandidate = firstNonBlank(
-            metaContent(document, "meta[property=og:video:secure_url]"),
-            metaContent(document, "meta[property=og:video:url]"),
-            metaContent(document, "meta[property=og:video]"),
-            metaContent(document, "meta[name=twitter:player:stream]"),
-            matchFirst(normalizedHtml, listOf(
-                Regex(""""xdt_api__v1__media__shortcode__web_info":\{.*?"video_versions":\[\{.*?"url":"(https://[^"]+)"""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)),
-                Regex(""""xdt_shortcode_media":\{.*?"video_versions":\[\{.*?"url":"(https://[^"]+)"""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)),
-                Regex(""""video_versions":\[\{.*?"url":"(https://[^"]+)"""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)),
-                Regex(""""browser_native_hd_url":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex(""""browser_native_sd_url":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex(""""playback_video_uri":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex(""""progressive_download_url":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex(""""video_url":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex(""""contentUrl":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex("""https://scontent[^"'\\s<>()]+?\.mp4(?:\?[^"'\\s<>()]*)?""", RegexOption.IGNORE_CASE),
-            )),
-        )
-        if (videoCandidate != null) {
-            return buildExtractedPageMedia(
-                pageUrl = pageUrl,
-                rawMediaUrl = videoCandidate,
-                mimeType = "video/*",
-                kindHint = MediaKind.Video,
-                title = pageTitle,
-                description = instagramDescription(pageUrl),
-                platformLabel = "Instagram",
-            )
-        }
-
-        val imageCandidate = firstNonBlank(
-            metaContent(document, "meta[property=og:image:secure_url]"),
-            metaContent(document, "meta[property=og:image]"),
-            metaContent(document, "meta[name=twitter:image]"),
-            matchFirst(normalizedHtml, listOf(
-                Regex(""""display_url":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex(""""display_resources":\[\{"src":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex(""""image_versions2":\{"candidates":\[\{"url":"(https://[^"]+)"""", RegexOption.IGNORE_CASE),
-                Regex("""https://scontent[^"'\\s<>()]+?\.(?:jpg|jpeg|png|webp)(?:\?[^"'\\s<>()]*)?""", RegexOption.IGNORE_CASE),
-            )),
-        )
-        if (imageCandidate != null) {
-            return buildExtractedPageMedia(
-                pageUrl = pageUrl,
-                rawMediaUrl = imageCandidate,
-                mimeType = "image/*",
-                kindHint = MediaKind.Image,
-                title = pageTitle,
-                description = instagramDescription(pageUrl),
-                platformLabel = "Instagram",
-            )
-        }
-
-        return null
+    /** Bounded client for the reel fallbacks so a slow endpoint can't stall the chain (#59). */
+    private val fallbackClient: OkHttpClient by lazy {
+        okHttpClient.newBuilder().callTimeout(FALLBACK_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
     }
 
+    /** Page title from og:title / twitter:title / <title>, minus site suffixes. */
+    fun pageTitle(document: Document): String? = InstagramHtmlExtractor.pageTitle(document)
+
+    fun extractInstagramMedia(pageUrl: String, html: String, pageTitle: String?): ExtractedPageMedia? =
+        InstagramHtmlExtractor.extract(pageUrl, html, pageTitle)
+
+    /** Reuses an already-parsed [document] of [html] (avoids re-parsing, #59). */
+    fun extractInstagramMedia(pageUrl: String, html: String, document: Document, pageTitle: String?): ExtractedPageMedia? =
+        InstagramHtmlExtractor.extract(pageUrl, html, document, pageTitle)
+
+    /**
+     * Tries the reel's embed / JSON / GraphQL endpoints, in order, for a video URL. Call it after
+     * the reel page itself yielded no video; [pageTitle] comes from that already-parsed page.
+     */
     suspend fun extractInstagramReelWithFallbacks(
         pageUrl: String,
-        initialHtml: String,
+        pageTitle: String?,
     ): ExtractedPageMedia? {
-        val pageTitle = instagramTitleFromHtml(pageUrl, initialHtml)
-
-        extractInstagramMedia(pageUrl, initialHtml, pageTitle)
-            ?.takeIf { it.kind == MediaKind.Video }
-            ?.let { return it }
-
         val shortcode = instagramShortcode(pageUrl) ?: return null
         val fallbackUrls = listOf(
             "https://www.instagram.com/reel/$shortcode/embed",
@@ -154,7 +97,7 @@ class InstagramExtractor(
         fallbackUrls.forEach { fallbackUrl ->
             val extracted = runCatching {
                 val req = requestBuilder(fallbackUrl).header("Referer", pageUrl).build()
-                okHttpClient.newCall(req).execute().use { response ->
+                fallbackClient.newCall(req).execute().use { response ->
                     if (!response.isSuccessful) return@use null
                     val body = response.body?.string().orEmpty()
                     if (body.isBlank()) return@use null
@@ -191,7 +134,7 @@ class InstagramExtractor(
             .build()
 
         val responseBody = runCatching {
-            okHttpClient.newCall(request).execute().use { response ->
+            fallbackClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
                 response.body?.string().orEmpty()
             }
@@ -235,110 +178,8 @@ class InstagramExtractor(
         return builder
     }
 
-    private fun instagramTitleFromHtml(pageUrl: String, html: String): String? {
-        val document = Jsoup.parse(html, pageUrl)
-        return firstNonBlank(
-            metaContent(document, "meta[property=og:title]"),
-            metaContent(document, "meta[name=twitter:title]"),
-            document.title(),
-        )?.let { sanitizedPageTitle(it) }
-    }
-
-    private fun buildExtractedPageMedia(
-        pageUrl: String,
-        rawMediaUrl: String,
-        mimeType: String?,
-        kindHint: MediaKind,
-        title: String?,
-        description: String,
-        platformLabel: String,
-    ): ExtractedPageMedia? {
-        val mediaUrl = normalizeCandidateUrl(pageUrl, rawMediaUrl)
-        if (mediaUrl.isBlank()) return null
-
-        val inferredKind = kindHint.takeIf { it != MediaKind.Unknown }
-            ?: MediaKind.fromMimeType(mimeType, mediaUrl)
-        if (inferredKind == MediaKind.Unknown) return null
-
-        return ExtractedPageMedia(
-            mediaUrl = mediaUrl,
-            mimeType = mimeType?.takeIf { it.isNotBlank() } ?: fallbackMimeType(mediaUrl, inferredKind),
-            kind = inferredKind,
-            title = title,
-            description = description,
-            platformLabel = platformLabel,
-        )
-    }
-
-    private fun metaContent(
-        document: org.jsoup.nodes.Document,
-        selector: String,
-    ): String? {
-        return document.selectFirst(selector)
-            ?.attr("content")
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
-    }
-
-    private fun firstNonBlank(vararg values: String?): String? {
-        return values.firstOrNull { !it.isNullOrBlank() }?.trim()
-    }
-
-    private fun matchFirst(
-        html: String,
-        regexes: List<Regex>,
-    ): String? {
-        regexes.forEach { regex ->
-            val match = regex.find(html) ?: return@forEach
-            val value = match.groupValues.getOrNull(1)
-                ?.takeIf { it.isNotBlank() }
-                ?: match.value
-            return value
-        }
-        return null
-    }
-
-    private fun normalizeEscapedHtml(html: String): String {
-        return html
-            .replace("\\u002F", "/")
-            .replace("\\u002f", "/")
-            .replace("\\/", "/")
-            .replace("\\u003A", ":")
-            .replace("\\u003a", ":")
-            .replace("\\u0026", "&")
-            .replace("\\u0026amp;", "&")
-            .replace("&amp;", "&")
-    }
-
-    private fun normalizeCandidateUrl(
-        pageUrl: String,
-        rawMediaUrl: String,
-    ): String {
-        var cleaned = rawMediaUrl
-            .trim()
-            .trim('"', '\'')
-            .replace("\\u002F", "/")
-            .replace("\\u002f", "/")
-            .replace("\\/", "/")
-            .replace("\\u003A", ":")
-            .replace("\\u003a", ":")
-            .replace("\\u0026", "&")
-            .replace("\\u0026amp;", "&")
-            .replace("&amp;", "&")
-
-        if (cleaned.startsWith("//")) {
-            cleaned = "${Uri.parse(pageUrl).scheme ?: "https"}:$cleaned"
-        }
-
-        return runCatching { URI(pageUrl).resolve(cleaned).toString() }
-            .getOrDefault(cleaned)
-    }
-
-    private fun sanitizedPageTitle(title: String?): String? {
-        val cleaned = title
-            ?.trim()
-            ?.replace(Regex("""\s+[|\-–]\s+(Instagram|Reddit|Pinterest)$""", RegexOption.IGNORE_CASE), "")
-            ?.replace(Regex("""\s+[|\-–]\s+Watch on Pinterest$""", RegexOption.IGNORE_CASE), "")
-        return cleaned?.takeIf { it.isNotBlank() }
+    companion object {
+        /** Overall limit per fallback request (connect + headers + body); keeps the chain bounded. */
+        private const val FALLBACK_CALL_TIMEOUT_SECONDS = 10L
     }
 }

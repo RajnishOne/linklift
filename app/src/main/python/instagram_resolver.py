@@ -1,6 +1,8 @@
 import json
 import instaloader
 
+INSTALOADER_REQUEST_TIMEOUT_SECONDS = 20.0
+
 
 def _build_title(post):
     caption = (post.caption or "").strip()
@@ -70,6 +72,10 @@ def resolve_instagram_shortcode(shortcode):
         download_video_thumbnails=False,
         post_metadata_txt_pattern="",
         quiet=True,
+        # Instaloader's default is 300s per request and this is the first step for every
+        # Instagram link; a stalled request would hang analysis for minutes (#59).
+        # Keeps Instaloader's default 3 connection attempts: it's the most reliable path.
+        request_timeout=INSTALOADER_REQUEST_TIMEOUT_SECONDS,
     )
 
     post = instaloader.Post.from_shortcode(loader.context, shortcode)
