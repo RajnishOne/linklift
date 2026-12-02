@@ -1,13 +1,14 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   Auto Backup rules for Android 11 (API 30) and lower.
    See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+
+   Excludes are applied on top of the default "back up everything" behaviour.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- YouTube session cookies (SID, SAPISID, __Secure-*PSID, ...) grant full account
+         access; never copy them to Google Drive backups. Users sign in again after restore. -->
+    <exclude domain="file" path="youtube_cookies.txt" />
+    <!-- The sign-in WebView keeps its own copy of the Google session cookies. -->
+    <exclude domain="root" path="app_webview/" />
 </full-backup-content>
