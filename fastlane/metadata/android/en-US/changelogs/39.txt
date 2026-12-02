@@ -1,0 +1,8 @@
+- Fixed YouTube downloads failing with "HTTP 400" on some videos
+- Fixed merging failing on Android 13 and older when YouTube offers AV1
+- Overwrite keeps the old file until the new one is saved
+- Downloads no longer hang on a stalled connection; Cancel is instant
+- Link analysis gives up after 90 s instead of spinning forever
+- Faster Instagram and first-link analysis
+- Merged videos no longer lose audio; merging needs less free space
+- Download engine moved to its own open-source repo
