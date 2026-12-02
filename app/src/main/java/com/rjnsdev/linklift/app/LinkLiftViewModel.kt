@@ -1459,6 +1459,44 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         return if (cleaned.length > 80) cleaned.take(77) + "..." else cleaned
     }
 
+    /**
+     * Single-file download that must replace an existing file (Overwrite policy). Routed through
+     * [MergeDownloadService], whose publish step only removes the old file after the new one is
+     * fully written.
+     */
+    private fun enqueueReplacingDownload(
+        sourceUrl: String,
+        item: PreviewMediaItem,
+        format: MediaFormat?,
+        subfolder: String,
+    ) {
+        val isAudio = item.kind == MediaKind.Audio
+        val ext = item.fileName.substringAfterLast('.', "").ifBlank { format?.ext.orEmpty() }.ifBlank { "bin" }
+        val headers = format?.httpHeaders.orEmpty()
+        val size = item.fileSizeBytes ?: format?.fileSizeBytes ?: 0L
+        MergeDownloadService.enqueue(
+            context = appContext,
+            request = MergeDownloadRequest(
+                jobId = "merge-${System.currentTimeMillis()}-${(0..9999).random()}",
+                sourceUrl = sourceUrl,
+                title = item.title,
+                description = item.description,
+                outputFileName = item.fileName,
+                mimeType = item.mimeType,
+                videoUrl = if (isAudio) "" else item.resolvedUrl,
+                videoExt = ext,
+                videoHeaders = if (isAudio) emptyMap() else headers,
+                videoSize = if (isAudio) 0L else size,
+                audioUrl = if (isAudio) item.resolvedUrl else "",
+                audioExt = if (isAudio) ext else "",
+                audioHeaders = if (isAudio) headers else emptyMap(),
+                audioSize = if (isAudio) size else 0L,
+                subfolder = subfolder,
+                conflictBehavior = FileConflictBehavior.Overwrite.storageKey,
+            ),
+        )
+    }
+
     private suspend fun enqueuePreviewItems(
         manager: DownloadManager,
         sourceUrl: String,
@@ -1474,6 +1512,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             val resolution = FileConflictResolver.resolve(appContext, item.fileName, cleanSubfolder, conflictPolicy)
             if (resolution is FileConflictResolution.Skip) {
                 showToast("Skipped ${item.title} (already exists)")
+                return@forEachIndexed
+            }
+            if (resolution is FileConflictResolution.Replace) {
+                // DownloadManager can't replace a file safely (it renames to "name-1.ext"), and
+                // deleting first loses the original if the download fails (#44). The merge
+                // service writes the new file first and swaps it in only once it's complete.
+                enqueueReplacingDownload(sourceUrl, item, formats.getOrNull(index), cleanSubfolder)
                 return@forEachIndexed
             }
 

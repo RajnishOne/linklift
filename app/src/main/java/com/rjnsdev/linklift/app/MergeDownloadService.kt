@@ -503,7 +503,13 @@ class MergeDownloadService : Service() {
         val jobId = request.jobId
         val videoExt = request.videoExt
         val audioExt = request.audioExt
-        val outputFileName = (resolution as? FileConflictResolution.Proceed)?.fileName ?: request.outputFileName
+        val outputFileName = when (resolution) {
+            is FileConflictResolution.Proceed -> resolution.fileName
+            is FileConflictResolution.Replace -> resolution.fileName
+            is FileConflictResolution.Skip -> request.outputFileName
+        }
+        // Overwrite: the existing file is removed only after the new one is fully saved (#44).
+        val replacing = (resolution as? FileConflictResolution.Replace)?.existingUri
         val mimeType = request.mimeType
         val videoUrl = request.videoUrl
         val audioUrl = request.audioUrl
@@ -626,6 +632,7 @@ class MergeDownloadService : Service() {
                 mimeType = mimeType,
                 description = description,
                 subfolder = subfolder,
+                replacing = replacing,
             )
 
             if (downloadSubtitles && !subtitleUrl.isNullOrBlank()) {
@@ -1224,13 +1231,37 @@ class MergeDownloadService : Service() {
         mimeType: String,
         description: String,
         subfolder: String? = null,
+        replacing: Uri? = null,
     ): Uri {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            publishViaMediaStore(source, fileName, mimeType, description, subfolder)
+            publishViaMediaStore(source, fileName, mimeType, description, subfolder, replacing)
         } else {
-            publishViaLegacyFile(source, fileName, mimeType, subfolder)
+            publishViaLegacyFile(source, fileName, mimeType, subfolder, replacing)
         }
     }
+
+    /**
+     * Name used while a replacement is being written, so the original stays intact until then.
+     * Legacy files get a leading dot (hidden); MediaStore entries are already invisible while
+     * IS_PENDING, and MediaStore may rewrite leading dots, so they don't use one.
+     */
+    private fun replacementTempName(fileName: String, hidden: Boolean): String =
+        (if (hidden) ".linklift-replacing-" else "linklift-replacing-") + fileName
+
+    /** `video.final.mp4` -> `video.final (new).mp4`: used only if the old file can't be removed. */
+    private fun keepBothName(fileName: String): String {
+        val dot = fileName.lastIndexOf('.')
+        return if (dot > 0) fileName.substring(0, dot) + " (new)" + fileName.substring(dot) else "$fileName (new)"
+    }
+
+    /**
+     * Deletes the file being replaced. Called only after the new file is completely written.
+     * If deletion fails (e.g. the file is owned by another app), the new file simply keeps a
+     * unique name: the user ends up with both files, never with neither.
+     */
+    private fun deleteReplacedFile(existing: Uri): Boolean =
+        runCatching { deleteDownloadedPhysicalFile(applicationContext, existing.toString()) }
+            .getOrDefault(false)
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private fun publishViaMediaStore(
@@ -1239,6 +1270,7 @@ class MergeDownloadService : Service() {
         mimeType: String,
         description: String,
         subfolder: String? = null,
+        replacing: Uri? = null,
     ): Uri {
         val clean = sanitizeSubfolder(subfolder)
         val relativePath = if (clean.isBlank()) {
@@ -1249,7 +1281,7 @@ class MergeDownloadService : Service() {
         val resolver = applicationContext.contentResolver
         val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.DISPLAY_NAME, if (replacing != null) replacementTempName(fileName, hidden = false) else fileName)
             put(MediaStore.Downloads.MIME_TYPE, mimeType)
             put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
             if (description.isNotBlank()) {
@@ -1263,7 +1295,20 @@ class MergeDownloadService : Service() {
             resolver.openOutputStream(uri)?.use { out ->
                 FileInputStream(source).use { input -> input.copyTo(out) }
             } ?: error("Couldn't open output stream for $fileName")
-            values.clear()
+            if (replacing != null) {
+                // New file is complete: now remove the old one and take over its name.
+                deleteReplacedFile(replacing)
+                values.clear()
+                values.put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                val renamed = runCatching { resolver.update(uri, values, null, null) > 0 }.getOrDefault(false)
+                if (renamed) return uri
+                // Couldn't take the name (old file still there): publish under a unique name.
+                values.clear()
+                values.put(MediaStore.Downloads.DISPLAY_NAME, keepBothName(fileName))
+            } else {
+                values.clear()
+            }
             values.put(MediaStore.Downloads.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
             return uri
@@ -1279,6 +1324,7 @@ class MergeDownloadService : Service() {
         fileName: String,
         mimeType: String,
         subfolder: String? = null,
+        replacing: Uri? = null,
     ): Uri {
         val clean = sanitizeSubfolder(subfolder)
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
@@ -1293,9 +1339,28 @@ class MergeDownloadService : Service() {
                 throw IOException("Failed to create download directory: ${targetDir.absolutePath}")
             }
         }
-        val target = File(targetDir, fileName)
-        FileInputStream(source).use { input ->
-            FileOutputStream(target).use { out -> input.copyTo(out) }
+        var target = File(targetDir, fileName)
+        if (replacing != null) {
+            // Write next to the original first; swap only once the new copy is complete (#44).
+            val temp = File(targetDir, replacementTempName(fileName, hidden = true))
+            try {
+                FileInputStream(source).use { input ->
+                    FileOutputStream(temp).use { out -> input.copyTo(out) }
+                }
+            } catch (error: Throwable) {
+                temp.delete()
+                throw error
+            }
+            deleteReplacedFile(replacing)
+            if (target.exists() || !temp.renameTo(target)) {
+                // Original couldn't be removed: keep both rather than lose either.
+                target = File(targetDir, keepBothName(fileName))
+                if (!temp.renameTo(target)) target = temp
+            }
+        } else {
+            FileInputStream(source).use { input ->
+                FileOutputStream(target).use { out -> input.copyTo(out) }
+            }
         }
         runCatching {
             MediaScannerConnection.scanFile(
