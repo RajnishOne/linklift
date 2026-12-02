@@ -45,6 +45,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.rjnsdev.linklift.app.util.HttpClients
+import com.rjnsdev.linklift.app.util.executeCancellable
 import okhttp3.Request
 import okhttp3.Response
 import java.io.File
@@ -81,6 +82,7 @@ class MergeDownloadService : Service() {
         const val EXTRA_REQUEST = "merge_request"
 
         private const val DOWNLOAD_MAX_ATTEMPTS = 4
+        private const val READ_TIMEOUT_SECONDS = 90L
         private const val DOWNLOAD_RETRY_BASE_MS = 1_000L
         private const val DOWNLOAD_RETRY_MAX_MS = 8_000L
 
@@ -214,8 +216,10 @@ class MergeDownloadService : Service() {
     private val okHttpClient by lazy {
         HttpClients.shared.newBuilder()
             .connectTimeout(30, TimeUnit.SECONDS)
-            // No per-chunk read timeout — large CDN streams can pause briefly on mobile networks.
-            .readTimeout(0, TimeUnit.SECONDS)
+            // Generous read timeout: mobile networks can pause briefly, but a connection that
+            // stays silent this long is dead. The retry loop in downloadFile resumes from the
+            // partial file. (Previously 0 = infinite, which could hang a worker forever, #42.)
+            .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)
             .build()
     }
@@ -774,14 +778,21 @@ class MergeDownloadService : Service() {
         var lastError: Throwable? = null
         while (attempt < DOWNLOAD_MAX_ATTEMPTS) {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            val bytesBefore = target.takeIf { it.exists() }?.length() ?: 0L
             try {
                 downloadFileAttempt(url, headers, target, expectedSize, onProgress)
                 return
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Throwable) {
+                // A user cancel aborts the HTTP call, which surfaces as an IOException here.
+                // Rethrow it as cancellation instead of treating it as a retryable failure.
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 lastError = error
-                attempt++
+                // Attempts that made progress don't count towards the limit: a slow connection
+                // that times out now and then keeps resuming instead of failing after 4 stalls.
+                val madeProgress = (target.takeIf { it.exists() }?.length() ?: 0L) > bytesBefore
+                attempt = if (madeProgress) 1 else attempt + 1
                 if (attempt >= DOWNLOAD_MAX_ATTEMPTS || !isTransientDownloadFailure(error)) {
                     throw error
                 }
@@ -833,8 +844,7 @@ class MergeDownloadService : Service() {
         }
 
         Log.d("MergeDownloadService", "Starting HTTP download from: ${url.take(80)}... target: ${target.name} resumeFrom: $resumeFrom UA: $effectiveUserAgent")
-        val response = okHttpClient.newCall(builder.get().build()).execute()
-        response.use { resp ->
+        okHttpClient.newCall(builder.get().build()).executeCancellable { resp ->
             Log.d("MergeDownloadService", "HTTP response code: ${resp.code} for target: ${target.name} content-length: ${resp.header("Content-Length")}")
             if (resp.code == 416 && resumeFrom > 0L) {
                 onProgress(resumeFrom, resumeFrom)
@@ -923,8 +933,7 @@ class MergeDownloadService : Service() {
 
                 sanitizedHeaders.forEach { (k, v) -> reqBuilder.header(k, v) }
 
-                val response = okHttpClient.newCall(reqBuilder.get().build()).execute()
-                response.use { resp ->
+                okHttpClient.newCall(reqBuilder.get().build()).executeCancellable { resp ->
                     if (resp.code == 416 && bytesSoFar > 0L) {
                         onProgress(bytesSoFar, bytesSoFar)
                         return
@@ -1153,7 +1162,13 @@ class MergeDownloadService : Service() {
             val extractor = if (writeVideo) videoExtractor else audioExtractor
             val trackIndex = if (writeVideo) videoTrackIndex else audioTrackIndex
 
-            val needed = runCatching { extractor.sampleSize.toInt() }.getOrDefault(-1)
+            // getSampleSize() is API 28+; older devices start from the default buffer and grow
+            // on demand (same behaviour as before, without relying on NoSuchMethodError).
+            val needed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                runCatching { extractor.sampleSize.toInt() }.getOrDefault(-1)
+            } else {
+                -1
+            }
             if (needed > 0 && needed > buffer.capacity()) {
                 val newCap = maxOf(buffer.capacity() * 2, needed + 512 * 1024)
                 buffer = ByteBuffer.allocateDirect(newCap)
@@ -1186,7 +1201,14 @@ class MergeDownloadService : Service() {
             info.offset = 0
             info.size = sampleSize
             info.presentationTimeUs = pts
-            info.flags = extractor.sampleFlags
+            // MediaExtractor.SAMPLE_FLAG_* and MediaCodec.BUFFER_FLAG_* use different bits: only
+            // SYNC (1) == KEY_FRAME (1) lines up. Passing them through raw would turn
+            // SAMPLE_FLAG_PARTIAL_FRAME (4) into BUFFER_FLAG_END_OF_STREAM (4) for the muxer.
+            info.flags = if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) {
+                MediaCodec.BUFFER_FLAG_KEY_FRAME
+            } else {
+                0
+            }
 
             buffer.position(0)
             buffer.limit(sampleSize)
@@ -1210,6 +1232,7 @@ class MergeDownloadService : Service() {
         }
     }
 
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private fun publishViaMediaStore(
         source: File,
         fileName: String,

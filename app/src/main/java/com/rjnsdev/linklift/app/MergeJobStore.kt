@@ -221,16 +221,38 @@ object MergeJobStore {
         upsert(record, context)
     }
 
-    fun update(context: Context, id: String, transform: (MergeJobRecord) -> MergeJobRecord) {
-        val existing = latestById[id] ?: _jobs.value[id] ?: return
-        val next = transform(existing).copy(id = existing.id, updatedAt = System.currentTimeMillis())
-        latestById[id] = next
-
-        if (shouldEmitToUi(existing, next)) {
-            lastUiEmitAt[id] = System.currentTimeMillis()
-            _jobs.update { current -> current + (id to next) }
+    /**
+     * Atomically applies [transform] to job [id]. Video and audio progress callbacks run in
+     * parallel, so the read-modify-write must be atomic or one stream's fields overwrite the
+     * other's (#46). [transform] may run more than once under contention; it must be pure.
+     * Updates for jobs that were removed (cancelled/deleted) are ignored.
+     */
+    fun update(context: Context?, id: String, transform: (MergeJobRecord) -> MergeJobRecord) {
+        var previous: MergeJobRecord? = null
+        var next = latestById.computeIfPresent(id) { _, existing ->
+            previous = existing
+            transform(existing).copy(id = existing.id, updatedAt = System.currentTimeMillis())
         }
-        if (shouldPersist(existing, next)) {
+        if (next == null) {
+            // Fallback for a record only present in the flow; insert only if still absent.
+            val fromFlow = _jobs.value[id] ?: return
+            val candidate = transform(fromFlow).copy(id = fromFlow.id, updatedAt = System.currentTimeMillis())
+            if (latestById.putIfAbsent(id, candidate) != null) {
+                // Another writer seeded it concurrently; apply on top of theirs instead.
+                return update(context, id, transform)
+            }
+            previous = fromFlow
+            next = candidate
+        }
+        val existing = previous ?: return
+        val updated = next ?: return
+
+        if (shouldEmitToUi(existing, updated)) {
+            lastUiEmitAt[id] = System.currentTimeMillis()
+            // Emit the latest record, not `updated`: a concurrent update may already be newer.
+            _jobs.update { current -> current + (id to (latestById[id] ?: updated)) }
+        }
+        if (context != null && shouldPersist(existing, updated)) {
             lastPersistAt[id] = System.currentTimeMillis()
             persist(context)
         }

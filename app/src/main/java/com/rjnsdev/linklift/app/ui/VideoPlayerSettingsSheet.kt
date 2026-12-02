@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.rjnsdev.linklift.app.ui
 
 import androidx.compose.foundation.clickable
