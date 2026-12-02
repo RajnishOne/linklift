@@ -44,6 +44,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.rjnsdev.linklift.app.util.HttpClients
+import com.rjnsdev.linklift.app.util.RESOLUTION_TIMEOUT_MS
+import com.rjnsdev.linklift.app.util.withResolutionDeadline
 import com.rjnsdev.linklift.app.util.MediaRequestHeaders
 import okhttp3.Request
 import org.jsoup.Jsoup
@@ -1402,9 +1404,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun inspectAsPlaylist(rawUrl: String): LinkBatch? {
+    private suspend fun inspectAsPlaylist(rawUrl: String): LinkBatch? {
         val limit = uiState.value.settings.playlistItemLimit.limit
-        return youTubeExtractor.resolvePlaylist(rawUrl, limit)
+        return withResolutionDeadline(RESOLUTION_TIMEOUT_MS) { youTubeExtractor.resolvePlaylist(rawUrl, limit) }
     }
 
     private fun resolveItemForDownload(
@@ -2154,17 +2156,17 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private suspend fun inspectInstagramLink(url: String): MediaPreview {
-        return instagramExtractor.inspectInstagramLink(url) { inspectMediaUrl(it) }
-    }
-
-    private suspend fun resolveWithPythonOrFallback(url: String): MediaPreview {
-        val pythonHandled = shouldTryPythonResolver(url)
-        if (!pythonHandled) {
-            return inspectMediaUrl(url)
+    // All link resolution goes through an overall deadline (#80): its blocking parts (yt-dlp,
+    // DNS) can't be interrupted, so without one an analysis could spin for minutes.
+    private suspend fun inspectInstagramLink(url: String): MediaPreview =
+        withResolutionDeadline(RESOLUTION_TIMEOUT_MS) {
+            instagramExtractor.inspectInstagramLink(url) { inspectMediaUrl(it) }
         }
-        return youTubeExtractor.resolveWithPython(url)
-    }
+
+    private suspend fun resolveWithPythonOrFallback(url: String): MediaPreview =
+        withResolutionDeadline(RESOLUTION_TIMEOUT_MS) {
+            if (shouldTryPythonResolver(url)) youTubeExtractor.resolveWithPython(url) else inspectMediaUrl(url)
+        }
 
     private suspend fun inspectHtmlPage(
         sourceUrl: String,
@@ -2191,8 +2193,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 null
             }
             val extracted = if (instagramExtractor.isInstagramReelUrl(finalPageUrl) && initialExtracted?.kind != MediaKind.Video) {
+                // Reels: only a video counts. A thumbnail-only page errors out below (#78).
                 instagramExtractor.extractInstagramReelWithFallbacks(finalPageUrl, pageTitle)
-                    ?: initialExtracted?.takeIf { it.kind == MediaKind.Video }
             } else {
                 initialExtracted
             }
