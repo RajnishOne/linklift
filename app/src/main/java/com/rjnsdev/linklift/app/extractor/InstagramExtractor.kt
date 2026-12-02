@@ -1,11 +1,11 @@
 package com.rjnsdev.linklift.app.extractor
 
+import com.rjnsdev.linklift.engine.python.*
+
 import com.rjnsdev.linklift.engine.model.*
 
 import android.content.Context
 import android.net.Uri
-import com.chaquo.python.Python
-import com.chaquo.python.android.AndroidPlatform
 import com.rjnsdev.linklift.app.*
 import com.rjnsdev.linklift.app.util.*
 import okhttp3.FormBody
@@ -52,10 +52,7 @@ class InstagramExtractor(
     fun inspectInstagramWithInstaloader(url: String): MediaPreview? {
         val shortcode = instagramShortcode(url) ?: return null
         return runCatching {
-            pythonMediaResolver.ensurePythonStarted()
-            val python = Python.getInstance()
-            val module = python.getModule("instagram_resolver")
-            val payload = module.callAttr("resolve_instagram_shortcode", shortcode).toString()
+            val payload = pythonMediaResolver.resolveInstagramShortcode(shortcode)
             pythonMediaResolver.buildPreviewFromPythonPayload(
                 sourceUrl = url,
                 payload = payload,

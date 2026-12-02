@@ -1,8 +1,7 @@
-package com.rjnsdev.linklift.app.extractor
+package com.rjnsdev.linklift.engine.python
 
 import com.rjnsdev.linklift.engine.model.*
 
-import com.rjnsdev.linklift.app.BATCH_AUTO_SELECT_LIMIT
 import com.rjnsdev.linklift.engine.model.BatchSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -32,7 +31,7 @@ class PythonPlaylistParserTest {
 
         assertEquals(BatchSource.Playlist, batch.source)
         assertEquals(60, batch.entries.size)
-        assertTrue(batch.entries.size > BATCH_AUTO_SELECT_LIMIT)
+        assertTrue(batch.entries.size > 50) // more than LinkLift's auto-select limit
         assertEquals(113, batch.totalCount)
         assertEquals(60, batch.returnedCount)
         assertTrue(batch.isTruncated)

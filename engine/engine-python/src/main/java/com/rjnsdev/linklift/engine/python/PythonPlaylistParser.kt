@@ -1,4 +1,4 @@
-package com.rjnsdev.linklift.app.extractor
+package com.rjnsdev.linklift.engine.python
 
 import com.rjnsdev.linklift.engine.model.*
 import com.rjnsdev.linklift.engine.util.*
@@ -21,7 +21,7 @@ import java.util.Locale
  * Returning null means "not a playlist" — callers then fall back to single-video analysis
  * (see #18), so only return null when there is genuinely nothing to list.
  */
-internal object PythonPlaylistParser {
+object PythonPlaylistParser {
 
     fun parse(sourceUrl: String, payload: String): LinkBatch? {
         val json = JSONObject(payload)

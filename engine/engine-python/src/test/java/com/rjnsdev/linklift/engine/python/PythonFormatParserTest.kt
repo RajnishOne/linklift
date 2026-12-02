@@ -1,4 +1,4 @@
-package com.rjnsdev.linklift.app.extractor
+package com.rjnsdev.linklift.engine.python
 
 import com.rjnsdev.linklift.engine.model.*
 

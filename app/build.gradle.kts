@@ -6,14 +6,6 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.parcelize)
-    id("com.chaquo.python")
-}
-
-val localProperties = Properties().apply {
-    val localPropertiesFile = rootProject.file("local.properties")
-    if (localPropertiesFile.exists()) {
-        localPropertiesFile.inputStream().use(::load)
-    }
 }
 
 val keyProperties = Properties().apply {
@@ -25,9 +17,6 @@ val keyProperties = Properties().apply {
 
 fun keyProperty(name: String): String? =
     keyProperties.getProperty(name)?.takeIf { it.isNotBlank() }
-
-fun localProperty(name: String): String? =
-    localProperties.getProperty(name)?.takeIf { it.isNotBlank() }
 
 val releaseStoreFilePath = keyProperty("storeFile")?.takeIf { File(it).exists() }
 val releaseStorePassword = keyProperty("storePassword")
@@ -59,19 +48,8 @@ android {
             abiFilters += listOf("arm64-v8a", "x86_64")
         }
 
-        externalNativeBuild {
-            cmake {
-                arguments("-DANDROID_STL=c++_static")
-            }
-        }
     }
 
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
 
     signingConfigs {
         if (hasReleaseSigning) {
@@ -110,42 +88,18 @@ android {
     }
     packaging {
         jniLibs {
+            // engine-python ships QuickJS as an executable (libqjs.so) that yt-dlp starts from
+            // nativeLibraryDir, so native libraries must stay extracted.
             useLegacyPackaging = true
         }
     }
 }
 
-
-
-val pythonTargetVersion = "3.13"
-val customPythonPath = localProperty("python.path")?.takeIf { File(it).exists() }
-val detectedPython = customPythonPath ?: listOf(
-    "/opt/homebrew/bin/python$pythonTargetVersion",
-    "/usr/local/bin/python$pythonTargetVersion",
-    "/usr/bin/python$pythonTargetVersion"
-).firstOrNull { File(it).exists() }
-
-chaquopy {
-    defaultConfig {
-        version = pythonTargetVersion
-        if (detectedPython != null) {
-            buildPython(detectedPython)
-        }
-        pip {
-            install("instaloader")
-            install("yt-dlp")
-            install("yt-dlp-ejs")
-        }
-    }
-}
-
-
-
-
 dependencies {
     implementation("com.rjnsdev.linklift.engine:engine-core")
     implementation("com.rjnsdev.linklift.engine:engine-mp3")
     implementation("com.rjnsdev.linklift.engine:engine-download")
+    implementation("com.rjnsdev.linklift.engine:engine-python")
     implementation("org.jetbrains.kotlin:kotlin-parcelize-runtime")
     implementation(libs.androidx.core.ktx)
 

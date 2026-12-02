@@ -39,10 +39,10 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run unit tests (app + engine)
-        run: ./gradlew testDebugUnitTest :engine:engine-core:testDebugUnitTest :engine:engine-download:testDebugUnitTest --no-daemon
+        run: ./gradlew testDebugUnitTest :engine:engine-core:testDebugUnitTest :engine:engine-download:testDebugUnitTest :engine:engine-python:testDebugUnitTest --no-daemon
 
       - name: Run Android lint (app + engine)
-        run: ./gradlew lintDebug :engine:engine-core:lintDebug :engine:engine-mp3:lintDebug :engine:engine-download:lintDebug --no-daemon
+        run: ./gradlew lintDebug :engine:engine-core:lintDebug :engine:engine-mp3:lintDebug :engine:engine-download:lintDebug :engine:engine-python:lintDebug --no-daemon
 
       - name: Upload test and lint reports
         if: failure()
@@ -70,9 +70,9 @@ jobs:
         with:
           python-version: '3.13'
 
-      # Same unpinned packages the app bundles via Chaquopy (app/build.gradle.kts).
+      # Same unpinned packages engine-python bundles via Chaquopy (engine/engine-python/build.gradle.kts).
       - name: Install resolver dependencies
         run: python -m pip install --upgrade yt-dlp yt-dlp-ejs instaloader
 
       - name: Run resolver tests
-        run: python app/src/test/python/test_resolvers.py
+        run: python engine/engine-python/src/test/python/test_resolvers.py

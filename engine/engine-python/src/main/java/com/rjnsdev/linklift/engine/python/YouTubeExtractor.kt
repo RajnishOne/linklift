@@ -1,15 +1,12 @@
-package com.rjnsdev.linklift.app.extractor
+package com.rjnsdev.linklift.engine.python
 
 import com.rjnsdev.linklift.engine.model.*
 import com.rjnsdev.linklift.engine.util.*
 
-import android.content.Context
-import com.rjnsdev.linklift.app.*
-import com.rjnsdev.linklift.app.util.*
 
 class YouTubeExtractor(
-    private val context: Context,
-    private val pythonMediaResolver: PythonMediaResolver = PythonMediaResolver(context),
+    private val pythonMediaResolver: PythonMediaResolver,
+    private val cookies: CookieSource = CookieSource.None,
 ) {
     fun ensurePythonStarted() {
         pythonMediaResolver.ensurePythonStarted()
@@ -49,7 +46,7 @@ class YouTubeExtractor(
         }
         val cleaned = text.trimEnd('.').take(160)
         val isYt = isYouTubeUrl(url)
-        val hasCookies = CookieHelper.hasValidCookies(context)
+        val hasCookies = cookies.hasValidCookies()
         if (isYt && !hasCookies && (
             cleaned.contains("bot", ignoreCase = true) ||
             cleaned.contains("Sign in", ignoreCase = true) ||

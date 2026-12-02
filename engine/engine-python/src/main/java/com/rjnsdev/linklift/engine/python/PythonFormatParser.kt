@@ -1,4 +1,4 @@
-package com.rjnsdev.linklift.app.extractor
+package com.rjnsdev.linklift.engine.python
 
 import com.rjnsdev.linklift.engine.model.*
 import com.rjnsdev.linklift.engine.util.*
@@ -19,7 +19,7 @@ import java.util.Locale
  * Keep this in sync with `_format_payload` — if the URL key doesn't match, every format is
  * dropped and the preview silently falls back to the single progressive stream.
  */
-internal object PythonFormatParser {
+object PythonFormatParser {
 
     fun parseFormats(array: JSONArray?): List<MediaFormat> {
         if (array == null) return emptyList()
