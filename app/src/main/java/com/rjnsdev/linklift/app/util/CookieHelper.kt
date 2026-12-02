@@ -208,3 +208,10 @@ object CookieHelper {
         importFromText(context, content).getOrThrow()
     }
 }
+
+/** LinkLift's cookies for the engine: the cookies.txt managed by [CookieHelper]. */
+class LinkLiftCookieSource(context: Context) : com.rjnsdev.linklift.engine.python.CookieSource {
+    private val appContext = context.applicationContext
+    override fun cookieFilePath(): String? = CookieHelper.getCookieFilePath(appContext)
+    override fun hasValidCookies(): Boolean = CookieHelper.hasValidCookies(appContext)
+}

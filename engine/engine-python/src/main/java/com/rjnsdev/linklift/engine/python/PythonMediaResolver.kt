@@ -1,4 +1,4 @@
-package com.rjnsdev.linklift.app.extractor
+package com.rjnsdev.linklift.engine.python
 
 import com.rjnsdev.linklift.engine.model.*
 import com.rjnsdev.linklift.engine.util.*
@@ -8,14 +8,15 @@ import android.net.Uri
 import android.webkit.URLUtil
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
-import com.rjnsdev.linklift.app.*
-import com.rjnsdev.linklift.app.util.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 import java.util.Locale
 
-class PythonMediaResolver(private val context: Context) {
+class PythonMediaResolver(
+    private val context: Context,
+    private val cookies: CookieSource = CookieSource.None,
+) {
 
     /** Thread-safe: the warm-up and the first analysis may call this concurrently (#57). */
     fun ensurePythonStarted() {
@@ -52,7 +53,7 @@ class PythonMediaResolver(private val context: Context) {
         ensurePythonStarted()
         val python = Python.getInstance()
         val module = python.getModule("generic_media_resolver")
-        val cookiePath = CookieHelper.getCookieFilePath(context)
+        val cookiePath = cookies.cookieFilePath()
         val payload = module.callAttr("resolve_url", url, cookiePath).toString()
         return buildPreviewFromPythonPayload(
             sourceUrl = url,
@@ -61,13 +62,23 @@ class PythonMediaResolver(private val context: Context) {
         )
     }
 
+    /**
+     * Resolves an Instagram post/reel by shortcode with Instaloader; returns the resolver's JSON
+     * payload (see [buildPreviewFromPythonPayload]).
+     */
+    fun resolveInstagramShortcode(shortcode: String): String {
+        ensurePythonStarted()
+        return Python.getInstance().getModule("instagram_resolver")
+            .callAttr("resolve_instagram_shortcode", shortcode).toString()
+    }
+
     fun resolvePlaylist(rawUrl: String, limit: Int): LinkBatch? {
         if (!URLUtil.isNetworkUrl(rawUrl)) return null
         return runCatching {
             ensurePythonStarted()
             val python = Python.getInstance()
             val module = python.getModule("generic_media_resolver")
-            val cookiePath = CookieHelper.getCookieFilePath(context)
+            val cookiePath = cookies.cookieFilePath()
             val payload = module.callAttr("resolve_playlist", rawUrl, cookiePath, limit).toString()
             buildPlaylistBatchFromPayload(rawUrl, payload)
         }.getOrNull()

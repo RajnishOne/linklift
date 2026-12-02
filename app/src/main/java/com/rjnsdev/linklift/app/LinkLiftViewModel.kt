@@ -3,9 +3,9 @@ package com.rjnsdev.linklift.app
 import com.rjnsdev.linklift.engine.model.*
 import com.rjnsdev.linklift.engine.util.*
 
-import com.rjnsdev.linklift.app.extractor.YouTubeExtractor
+import com.rjnsdev.linklift.engine.python.YouTubeExtractor
 import com.rjnsdev.linklift.app.extractor.InstagramExtractor
-import com.rjnsdev.linklift.app.extractor.PythonMediaResolver
+import com.rjnsdev.linklift.engine.python.PythonMediaResolver
 import com.rjnsdev.linklift.engine.model.ExtractedPageMedia
 import com.rjnsdev.linklift.app.storage.StructuredDownloadStore
 import com.rjnsdev.linklift.app.ui.SettingsEvent
@@ -89,8 +89,9 @@ private const val INSTAGRAM_WEB_APP_ID = "936619743392459"
 class LinkLiftViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
     private val okHttpClient = HttpClients.shared
-    private val pythonMediaResolver = PythonMediaResolver(appContext)
-    private val youTubeExtractor = YouTubeExtractor(appContext, pythonMediaResolver)
+    private val cookieSource = com.rjnsdev.linklift.app.util.LinkLiftCookieSource(appContext)
+    private val pythonMediaResolver = PythonMediaResolver(appContext, cookieSource)
+    private val youTubeExtractor = YouTubeExtractor(pythonMediaResolver, cookieSource)
     private val instagramExtractor = InstagramExtractor(appContext, okHttpClient, pythonMediaResolver)
     private val downloadStore = StructuredDownloadStore(appContext)
     private val downloadManager: DownloadManager? = runCatching {
