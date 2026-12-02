@@ -1,6 +1,5 @@
-package com.rjnsdev.linklift.app.util
+package com.rjnsdev.linklift.engine.mp3
 
-import com.rjnsdev.linklift.engine.model.*
 
 import android.media.MediaCodec
 import android.media.MediaExtractor
