@@ -108,13 +108,13 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.rjnsdev.linklift.app.util.HttpClients
+import com.rjnsdev.linklift.app.util.MediaRequestHeaders
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
-import com.rjnsdev.linklift.app.linkLiftUserAgent
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftAccent
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftAccentBright
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftCard
@@ -160,27 +160,10 @@ fun LinkLiftVideoPlayer(
 
         val isLocalMedia = mediaUri.startsWith("content://") || mediaUri.startsWith("file://")
         val isGoogleVideo = !isLocalMedia && (mediaUri.contains("googlevideo.com") || (audioUri?.contains("googlevideo.com") == true))
-        val extractionUserAgent = httpHeaders.entries
-            .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
-        val effectiveUserAgent = extractionUserAgent ?: linkLiftUserAgent
+        val effectiveUserAgent = MediaRequestHeaders.userAgent(httpHeaders)
         android.util.Log.d("LinkLiftVideoPlayer", "Init player: mediaUri=$mediaUri, audioUri=$audioUri, UA=$effectiveUserAgent, isLocal=$isLocalMedia")
 
-        val sanitizedHeaders = mutableMapOf<String, String>()
-        httpHeaders.forEach { (name, value) ->
-            if (!name.equals("Range", ignoreCase = true)) {
-                val shouldSkip = isGoogleVideo && (
-                    name.equals("User-Agent", ignoreCase = true) ||
-                    name.equals("Sec-Fetch-Mode", ignoreCase = true) ||
-                    name.equals("Sec-Fetch-User", ignoreCase = true) ||
-                    name.equals("Sec-Fetch-Site", ignoreCase = true) ||
-                    name.equals("Sec-Fetch-Dest", ignoreCase = true) ||
-                    name.equals("Accept", ignoreCase = true)
-                )
-                if (!shouldSkip) {
-                    sanitizedHeaders[name] = value
-                }
-            }
-        }
+        val sanitizedHeaders = MediaRequestHeaders.forwardable(httpHeaders, googleVideo = isGoogleVideo)
 
 
         val okHttpDataSourceFactory = OkHttpDataSource.Factory(HttpClients.shared).apply {
@@ -234,10 +217,9 @@ fun LinkLiftVideoPlayer(
                     android.util.Log.w("LinkLiftVideoPlayer", "Audio merge failed; falling back to video-only preview")
                     val fallbackSource = exoPlayer.mediaMetadata.let {
                         val videoItem = MediaItem.fromUri(mediaUri)
-                        val extractionUserAgent = httpHeaders.entries
-                            .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
+
                         val okHttpFactory = OkHttpDataSource.Factory(HttpClients.shared).apply {
-                            setUserAgent(extractionUserAgent ?: linkLiftUserAgent)
+                            setUserAgent(MediaRequestHeaders.userAgent(httpHeaders))
                         }
                         val defaultFactory = DefaultDataSource.Factory(
                             context,

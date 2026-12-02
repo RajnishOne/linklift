@@ -45,6 +45,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.rjnsdev.linklift.app.util.HttpClients
+import com.rjnsdev.linklift.app.util.MediaRequestHeaders
 import com.rjnsdev.linklift.app.util.executeCancellable
 import okhttp3.Request
 import okhttp3.Response
@@ -818,34 +819,16 @@ class MergeDownloadService : Service() {
     ) {
         val resumeFrom = target.takeIf { it.exists() }?.length()?.takeIf { it > 0L } ?: 0L
         val builder = Request.Builder().url(url)
-        val isGoogleVideo = url.contains("googlevideo.com")
+        val effectiveUserAgent = MediaRequestHeaders.userAgent(headers)
 
-        val extractionUserAgent = headers.entries
-            .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
-        val effectiveUserAgent = extractionUserAgent ?: linkLiftUserAgent
-
-        if (isGoogleVideo) {
+        if (MediaRequestHeaders.isGoogleVideo(url)) {
             val totalBytes = resolveGoogleVideoExpectedSize(url, expectedSize)
             downloadGoogleVideoChunked(url, headers, target, effectiveUserAgent, totalBytes, onProgress)
             return
         }
 
         builder.header("User-Agent", effectiveUserAgent)
-
-        headers.forEach { (name, value) ->
-            if (!name.equals("Range", ignoreCase = true)) {
-                val shouldSkip = isGoogleVideo && (
-                    name.equals("User-Agent", ignoreCase = true) ||
-                    name.equals("Sec-Fetch-Mode", ignoreCase = true) ||
-                    name.equals("Sec-Fetch-User", ignoreCase = true) ||
-                    name.equals("Sec-Fetch-Site", ignoreCase = true) ||
-                    name.equals("Sec-Fetch-Dest", ignoreCase = true)
-                )
-                if (!shouldSkip) {
-                    builder.header(name, value)
-                }
-            }
-        }
+        MediaRequestHeaders.forwardable(url, headers).forEach { (name, value) -> builder.header(name, value) }
         if (resumeFrom > 0L) {
             builder.header("Range", "bytes=$resumeFrom-")
         }
@@ -912,19 +895,7 @@ class MergeDownloadService : Service() {
             return
         }
 
-        val sanitizedHeaders = mutableMapOf<String, String>()
-        headers.forEach { (name, value) ->
-            if (!name.equals("Range", ignoreCase = true) &&
-                !name.equals("User-Agent", ignoreCase = true) &&
-                !name.equals("Sec-Fetch-Mode", ignoreCase = true) &&
-                !name.equals("Sec-Fetch-User", ignoreCase = true) &&
-                !name.equals("Sec-Fetch-Site", ignoreCase = true) &&
-                !name.equals("Sec-Fetch-Dest", ignoreCase = true) &&
-                !name.equals("Accept", ignoreCase = true)
-            ) {
-                sanitizedHeaders[name] = value
-            }
-        }
+        val sanitizedHeaders = MediaRequestHeaders.forwardable(url, headers)
 
         var requestNumber = (bytesSoFar / chunkSize).toInt()
         FileOutputStream(target, true).use { output ->
