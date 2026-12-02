@@ -14,10 +14,35 @@ import java.util.Locale
 
 class PythonMediaResolver(private val context: Context) {
 
+    /** Thread-safe: the warm-up and the first analysis may call this concurrently (#57). */
     fun ensurePythonStarted() {
-        if (!Python.isStarted()) {
-            Python.start(AndroidPlatform(context.applicationContext))
-        }
+        pythonRuntime(context).ensureStarted()
+    }
+
+    /**
+     * Starts Python and imports the resolver module (which loads yt-dlp) ahead of the first
+     * analysis, so a link shared into the app doesn't pay that cold-start cost (#57).
+     * Safe to call from any background thread; returns the time taken in milliseconds.
+     */
+    fun warmUp(): Long {
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        ensurePythonStarted()
+        Python.getInstance().getModule("generic_media_resolver")
+        return android.os.SystemClock.elapsedRealtime() - startedAt
+    }
+
+    companion object {
+        @Volatile
+        private var runtime: StartOnce? = null
+
+        /** One process-wide initializer: Python itself is a process-wide singleton. */
+        private fun pythonRuntime(context: Context): StartOnce =
+            runtime ?: synchronized(this) {
+                runtime ?: StartOnce(
+                    isStarted = { Python.isStarted() },
+                    start = { Python.start(AndroidPlatform(context.applicationContext)) },
+                ).also { runtime = it }
+            }
     }
 
     fun invokePythonResolver(url: String): MediaPreview? {

@@ -100,6 +100,9 @@ class MainActivity : ComponentActivity() {
         }
         handleIncomingShareIntent(intent)
         handleIncomingNotificationIntent(intent)
+        // After the first frame, start Python in the background (#57). Posting to the decor
+        // view defers it past the initial layout/draw so it doesn't compete with startup.
+        window.decorView.post { viewModel.warmUpEngine() }
     }
 
     override fun onNewIntent(intent: Intent) {

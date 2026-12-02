@@ -211,6 +211,22 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             sourceUrl == other.sourceUrl &&
             subfolder == other.subfolder
 
+    private var engineWarmUpRequested = false
+
+    /**
+     * Starts the Python/yt-dlp runtime in the background so the first analysis is faster (#57).
+     * Called once the first frame is drawn; repeated calls are ignored.
+     */
+    fun warmUpEngine() {
+        if (engineWarmUpRequested) return
+        engineWarmUpRequested = true
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { pythonMediaResolver.warmUp() }
+                .onSuccess { ms -> android.util.Log.i("LinkLiftPerf", "Python warm-up finished in ${ms}ms") }
+                .onFailure { android.util.Log.w("LinkLiftPerf", "Python warm-up failed", it) }
+        }
+    }
+
     fun onUrlChanged(value: String) {
         _uiState.update { it.copy(inputUrl = value) }
     }
@@ -613,6 +629,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 }
                 ensureActive()
                 val latency = SystemClock.elapsedRealtime() - startedAt
+                android.util.Log.i("LinkLiftPerf", "Link analysis finished in ${latency}ms")
                 _uiState.update { current ->
                     val preset = current.settings.preferredQuality
                     val videoPref = current.settings.preferredVideoFormat
