@@ -9,20 +9,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.media.MediaCodec
-import android.media.MediaExtractor
-import android.media.MediaFormat
-import android.media.MediaMuxer
-import android.media.MediaScannerConnection
-import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.os.IBinder
-import android.provider.MediaStore
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.rjnsdev.linklift.app.util.AudioToMp3Converter
@@ -44,19 +35,19 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import com.rjnsdev.linklift.app.util.DownloadPublisher
 import com.rjnsdev.linklift.app.util.HttpClients
+import com.rjnsdev.linklift.app.util.formatBytes
 import com.rjnsdev.linklift.app.util.MediaRequestHeaders
 import com.rjnsdev.linklift.app.util.executeCancellable
 import okhttp3.Request
 import okhttp3.Response
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.ProtocolException
 import java.net.SocketException
 import java.net.SocketTimeoutException
-import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.PriorityQueue
 import java.util.concurrent.ConcurrentHashMap
@@ -211,6 +202,8 @@ class MergeDownloadService : Service() {
     private val queueMutex = Mutex()
     private val taskSequence = AtomicLong(0L)
     private var activeWorkerCount = 0
+    private val publisher by lazy { DownloadPublisher(applicationContext) }
+
     private val notificationManager by lazy {
         getSystemService(NOTIFICATION_SERVICE) as NotificationManager
     }
@@ -535,13 +528,24 @@ class MergeDownloadService : Service() {
         val tempDir = File(applicationContext.cacheDir, "merge").apply { mkdirs() }
         val videoTemp = File(tempDir, "${jobId}_video.${videoExt}")
         val audioTemp = File(tempDir, "${jobId}_audio.${audioExt}")
-        val muxedTemp = File(tempDir, "${jobId}_muxed.${outputExtension(outputFileName, mimeType)}")
         val mp3Temp = File(tempDir, "${jobId}_converted.mp3")
         val srtTemp = File(tempDir, "${jobId}_subtitles.srt")
         val thumbTemp = File(tempDir, "${jobId}_thumb.tmp")
         val descTemp = File(tempDir, "${jobId}_desc.txt")
 
         try {
+            // Peak use is ~2x the media size (downloaded streams + output). Fail fast with a clear
+            // message instead of filling the device and failing mid-mux (#53).
+            requiredFreeBytes(request.videoSize, request.audioSize)?.let { required ->
+                val available = runCatching { android.os.StatFs(tempDir.path).availableBytes }.getOrNull()
+                if (available != null && available < required) {
+                    throw IOException(
+                        "Not enough free storage: needs about ${formatBytes(required)}, " +
+                            "${formatBytes(available)} available.",
+                    )
+                }
+            }
+
             val hasVideo = videoUrl.isNotBlank()
             val hasAudio = audioUrl.isNotBlank()
 
@@ -601,14 +605,7 @@ class MergeDownloadService : Service() {
                 !audioExt.equals("mp3", ignoreCase = true)
 
             val finalSourceFile = if (hasVideo && hasAudio) {
-                updateState(jobId) { it.copy(state = MergeJobState.Muxing) }
-                muxFiles(
-                    videoFile = videoTemp,
-                    audioFile = audioTemp,
-                    outputFile = muxedTemp,
-                    outputMimeType = mimeType,
-                )
-                muxedTemp
+                null // muxed straight into Downloads below (#53)
             } else if (hasVideo) {
                 videoTemp
             } else if (isMp3Conversion) {
@@ -627,14 +624,29 @@ class MergeDownloadService : Service() {
                 audioTemp
             }
 
-            val finalUri = publishToDownloads(
-                source = finalSourceFile,
-                fileName = outputFileName,
-                mimeType = mimeType,
-                description = description,
-                subfolder = subfolder,
-                replacing = replacing,
-            )
+            val finalUri = if (finalSourceFile == null) {
+                updateState(jobId) { it.copy(state = MergeJobState.Muxing) }
+                val muxJob = kotlinx.coroutines.currentCoroutineContext()[Job]
+                publisher.publishMuxed(
+                    videoFile = videoTemp,
+                    audioFile = audioTemp,
+                    fileName = outputFileName,
+                    mimeType = mimeType,
+                    description = description,
+                    subfolder = subfolder,
+                    replacing = replacing,
+                    isCancelled = { muxJob?.isActive == false },
+                )
+            } else {
+                publisher.publishToDownloads(
+                    source = finalSourceFile,
+                    fileName = outputFileName,
+                    mimeType = mimeType,
+                    description = description,
+                    subfolder = subfolder,
+                    replacing = replacing,
+                )
+            }
 
             if (downloadSubtitles && !subtitleUrl.isNullOrBlank()) {
                 runCatching {
@@ -642,7 +654,7 @@ class MergeDownloadService : Service() {
                     if (srtTemp.exists() && srtTemp.length() > 0L) {
                         val baseName = outputFileName.substringBeforeLast('.', outputFileName)
                         val srtFileName = "$baseName.srt"
-                        publishToDownloads(
+                        publisher.publishToDownloads(
                             source = srtTemp,
                             fileName = srtFileName,
                             mimeType = "application/x-subrip",
@@ -664,7 +676,7 @@ class MergeDownloadService : Service() {
                             "png" -> "image/png"
                             else -> "image/jpeg"
                         }
-                        publishToDownloads(
+                        publisher.publishToDownloads(
                             source = thumbTemp,
                             fileName = thumbFileName,
                             mimeType = thumbMime,
@@ -682,7 +694,7 @@ class MergeDownloadService : Service() {
                     if (descTemp.exists() && descTemp.length() > 0L) {
                         val baseName = outputFileName.substringBeforeLast('.', outputFileName)
                         val descFileName = "$baseName.description.txt"
-                        publishToDownloads(
+                        publisher.publishToDownloads(
                             source = descTemp,
                             fileName = descFileName,
                             mimeType = "text/plain",
@@ -730,7 +742,6 @@ class MergeDownloadService : Service() {
         } finally {
             runCatching { if (videoTemp.exists()) videoTemp.delete() }
             runCatching { if (audioTemp.exists()) audioTemp.delete() }
-            runCatching { if (muxedTemp.exists()) muxedTemp.delete() }
             runCatching { if (mp3Temp.exists()) mp3Temp.delete() }
             runCatching { if (srtTemp.exists()) srtTemp.delete() }
             runCatching { if (thumbTemp.exists()) thumbTemp.delete() }
@@ -1015,345 +1026,6 @@ class MergeDownloadService : Service() {
         return false
     }
 
-    private fun muxFiles(
-        videoFile: File,
-        audioFile: File,
-        outputFile: File,
-        outputMimeType: String,
-    ) {
-        if (outputFile.exists()) outputFile.delete()
-
-        val containerFormat = when {
-            outputMimeType.contains("webm", ignoreCase = true) ->
-                MediaMuxer.OutputFormat.MUXER_OUTPUT_WEBM
-            else -> MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4
-        }
-        val muxer = MediaMuxer(outputFile.absolutePath, containerFormat)
-        val videoExtractor = MediaExtractor().apply { setDataSource(videoFile.absolutePath) }
-        val audioExtractor = MediaExtractor().apply { setDataSource(audioFile.absolutePath) }
-
-        var success = false
-        try {
-            val videoTrack = selectTrack(videoExtractor, "video/") ?: error("No video track in downloaded stream")
-            val audioTrack = selectTrack(audioExtractor, "audio/") ?: error("No audio track in downloaded stream")
-
-            val audioMime = audioTrack.format.getString(MediaFormat.KEY_MIME).orEmpty()
-            if (containerFormat == MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4 && audioMime.contains("opus", ignoreCase = true)) {
-                throw IllegalArgumentException("Cannot mux Opus audio ($audioMime) into an MP4 container.")
-            }
-            if (containerFormat == MediaMuxer.OutputFormat.MUXER_OUTPUT_WEBM &&
-                (audioMime.contains("mp4a", ignoreCase = true) || audioMime.contains("aac", ignoreCase = true))) {
-                throw IllegalArgumentException("Cannot mux AAC audio ($audioMime) into a WebM container.")
-            }
-
-            videoExtractor.selectTrack(videoTrack.index)
-            audioExtractor.selectTrack(audioTrack.index)
-
-            val outVideoIndex = muxer.addTrack(videoTrack.format)
-            val outAudioIndex = muxer.addTrack(audioTrack.format)
-            muxer.start()
-
-            val initialBufferSize = maxOf(
-                pickBufferSize(videoTrack.format),
-                pickBufferSize(audioTrack.format),
-                4 * 1024 * 1024 // 4 MB default for high-bitrate / 4K frames
-            )
-
-            muxTracksInterleaved(
-                videoExtractor = videoExtractor,
-                videoTrackIndex = outVideoIndex,
-                audioExtractor = audioExtractor,
-                audioTrackIndex = outAudioIndex,
-                muxer = muxer,
-                initialBufferSize = initialBufferSize,
-            )
-
-            success = true
-        } finally {
-            runCatching { videoExtractor.release() }
-            runCatching { audioExtractor.release() }
-            runCatching {
-                if (success) muxer.stop()
-                muxer.release()
-            }
-            if (!success && outputFile.exists()) outputFile.delete()
-        }
-    }
-
-    private data class SelectedTrack(val index: Int, val format: MediaFormat)
-
-    private fun selectTrack(extractor: MediaExtractor, mimePrefix: String): SelectedTrack? {
-        for (i in 0 until extractor.trackCount) {
-            val format = extractor.getTrackFormat(i)
-            val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
-            if (mime.startsWith(mimePrefix, ignoreCase = true)) {
-                return SelectedTrack(i, format)
-            }
-        }
-        return null
-    }
-
-    private fun pickBufferSize(format: MediaFormat): Int {
-        return runCatching {
-            format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)
-        }.getOrDefault(2 * 1024 * 1024)
-    }
-
-    private fun muxTracksInterleaved(
-        videoExtractor: MediaExtractor,
-        videoTrackIndex: Int,
-        audioExtractor: MediaExtractor,
-        audioTrackIndex: Int,
-        muxer: MediaMuxer,
-        initialBufferSize: Int,
-    ) {
-        // Direct buffers avoid a heap<->native copy on every readSampleData/writeSampleData call.
-        var buffer = ByteBuffer.allocateDirect(initialBufferSize.coerceAtLeast(2 * 1024 * 1024))
-        val info = MediaCodec.BufferInfo()
-
-        var videoDone = false
-        var audioDone = false
-        var lastAudioPts = -1L
-        var firstVideoPts: Long? = null
-        var firstAudioPts: Long? = null
-
-        while (!videoDone || !audioDone) {
-            val videoPts = if (!videoDone) videoExtractor.sampleTime else -1L
-            val audioPts = if (!audioDone) audioExtractor.sampleTime else -1L
-
-            if (videoPts < 0L && !videoDone) {
-                videoDone = true
-            }
-            if (audioPts < 0L && !audioDone) {
-                audioDone = true
-            }
-            if (videoDone && audioDone) break
-
-            val writeVideo = if (videoDone) {
-                false
-            } else if (audioDone) {
-                true
-            } else {
-                videoPts <= audioPts
-            }
-
-            val extractor = if (writeVideo) videoExtractor else audioExtractor
-            val trackIndex = if (writeVideo) videoTrackIndex else audioTrackIndex
-
-            // getSampleSize() is API 28+; older devices start from the default buffer and grow
-            // on demand (same behaviour as before, without relying on NoSuchMethodError).
-            val needed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                runCatching { extractor.sampleSize.toInt() }.getOrDefault(-1)
-            } else {
-                -1
-            }
-            if (needed > 0 && needed > buffer.capacity()) {
-                val newCap = maxOf(buffer.capacity() * 2, needed + 512 * 1024)
-                buffer = ByteBuffer.allocateDirect(newCap)
-            }
-
-            buffer.clear()
-            val sampleSize = extractor.readSampleData(buffer, 0)
-            if (sampleSize < 0) {
-                if (writeVideo) videoDone = true else audioDone = true
-                continue
-            }
-
-            val rawPts = extractor.sampleTime
-            val pts = if (writeVideo) {
-                val offset = firstVideoPts ?: run {
-                    firstVideoPts = rawPts
-                    rawPts
-                }
-                calculateSamplePts(rawPts, isAudio = false, lastAudioPts = -1L, firstPtsOffset = offset)
-            } else {
-                val offset = firstAudioPts ?: run {
-                    firstAudioPts = rawPts
-                    rawPts
-                }
-                val samplePts = calculateSamplePts(rawPts, isAudio = true, lastAudioPts = lastAudioPts, firstPtsOffset = offset)
-                lastAudioPts = samplePts
-                samplePts
-            }
-
-            info.offset = 0
-            info.size = sampleSize
-            info.presentationTimeUs = pts
-            // MediaExtractor.SAMPLE_FLAG_* and MediaCodec.BUFFER_FLAG_* use different bits: only
-            // SYNC (1) == KEY_FRAME (1) lines up. Passing them through raw would turn
-            // SAMPLE_FLAG_PARTIAL_FRAME (4) into BUFFER_FLAG_END_OF_STREAM (4) for the muxer.
-            info.flags = if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) {
-                MediaCodec.BUFFER_FLAG_KEY_FRAME
-            } else {
-                0
-            }
-
-            buffer.position(0)
-            buffer.limit(sampleSize)
-
-            muxer.writeSampleData(trackIndex, buffer, info)
-            extractor.advance()
-        }
-    }
-
-    private fun publishToDownloads(
-        source: File,
-        fileName: String,
-        mimeType: String,
-        description: String,
-        subfolder: String? = null,
-        replacing: Uri? = null,
-    ): Uri {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            publishViaMediaStore(source, fileName, mimeType, description, subfolder, replacing)
-        } else {
-            publishViaLegacyFile(source, fileName, mimeType, subfolder, replacing)
-        }
-    }
-
-    /**
-     * Name used while a replacement is being written, so the original stays intact until then.
-     * Legacy files get a leading dot (hidden); MediaStore entries are already invisible while
-     * IS_PENDING, and MediaStore may rewrite leading dots, so they don't use one.
-     */
-    private fun replacementTempName(fileName: String, hidden: Boolean): String =
-        (if (hidden) ".linklift-replacing-" else "linklift-replacing-") + fileName
-
-    /** `video.final.mp4` -> `video.final (new).mp4`: used only if the old file can't be removed. */
-    private fun keepBothName(fileName: String): String {
-        val dot = fileName.lastIndexOf('.')
-        return if (dot > 0) fileName.substring(0, dot) + " (new)" + fileName.substring(dot) else "$fileName (new)"
-    }
-
-    /**
-     * Deletes the file being replaced. Called only after the new file is completely written.
-     * If deletion fails (e.g. the file is owned by another app), the new file simply keeps a
-     * unique name: the user ends up with both files, never with neither.
-     */
-    private fun deleteReplacedFile(existing: Uri): Boolean =
-        runCatching { deleteDownloadedPhysicalFile(applicationContext, existing.toString()) }
-            .getOrDefault(false)
-
-    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
-    private fun publishViaMediaStore(
-        source: File,
-        fileName: String,
-        mimeType: String,
-        description: String,
-        subfolder: String? = null,
-        replacing: Uri? = null,
-    ): Uri {
-        val clean = sanitizeSubfolder(subfolder)
-        val relativePath = if (clean.isBlank()) {
-            "${Environment.DIRECTORY_DOWNLOADS}/LinkLift"
-        } else {
-            "${Environment.DIRECTORY_DOWNLOADS}/LinkLift/$clean"
-        }
-        val resolver = applicationContext.contentResolver
-        val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val values = ContentValues().apply {
-            put(MediaStore.Downloads.DISPLAY_NAME, if (replacing != null) replacementTempName(fileName, hidden = false) else fileName)
-            put(MediaStore.Downloads.MIME_TYPE, mimeType)
-            put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
-            if (description.isNotBlank()) {
-                put(MediaStore.MediaColumns.TITLE, description.take(120))
-            }
-            put(MediaStore.Downloads.IS_PENDING, 1)
-        }
-        val uri = resolver.insert(collection, values)
-            ?: error("MediaStore refused the Downloads entry for $fileName")
-        try {
-            resolver.openOutputStream(uri)?.use { out ->
-                FileInputStream(source).use { input -> input.copyTo(out) }
-            } ?: error("Couldn't open output stream for $fileName")
-            if (replacing != null) {
-                // New file is complete: now remove the old one and take over its name.
-                deleteReplacedFile(replacing)
-                values.clear()
-                values.put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                values.put(MediaStore.Downloads.IS_PENDING, 0)
-                val renamed = runCatching { resolver.update(uri, values, null, null) > 0 }.getOrDefault(false)
-                if (renamed) return uri
-                // Couldn't take the name (old file still there): publish under a unique name.
-                values.clear()
-                values.put(MediaStore.Downloads.DISPLAY_NAME, keepBothName(fileName))
-            } else {
-                values.clear()
-            }
-            values.put(MediaStore.Downloads.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
-            return uri
-        } catch (error: Throwable) {
-            runCatching { resolver.delete(uri, null, null) }
-            throw error
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun publishViaLegacyFile(
-        source: File,
-        fileName: String,
-        mimeType: String,
-        subfolder: String? = null,
-        replacing: Uri? = null,
-    ): Uri {
-        val clean = sanitizeSubfolder(subfolder)
-        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        if (!dir.exists()) {
-            dir.mkdirs()
-        }
-        val baseDir = File(dir, "LinkLift")
-        val targetDir = if (clean.isBlank()) baseDir else File(baseDir, clean)
-        if (!targetDir.exists()) {
-            val created = targetDir.mkdirs()
-            if (!created && !targetDir.exists()) {
-                throw IOException("Failed to create download directory: ${targetDir.absolutePath}")
-            }
-        }
-        var target = File(targetDir, fileName)
-        if (replacing != null) {
-            // Write next to the original first; swap only once the new copy is complete (#44).
-            val temp = File(targetDir, replacementTempName(fileName, hidden = true))
-            try {
-                FileInputStream(source).use { input ->
-                    FileOutputStream(temp).use { out -> input.copyTo(out) }
-                }
-            } catch (error: Throwable) {
-                temp.delete()
-                throw error
-            }
-            deleteReplacedFile(replacing)
-            if (target.exists() || !temp.renameTo(target)) {
-                // Original couldn't be removed: keep both rather than lose either.
-                target = File(targetDir, keepBothName(fileName))
-                if (!temp.renameTo(target)) target = temp
-            }
-        } else {
-            FileInputStream(source).use { input ->
-                FileOutputStream(target).use { out -> input.copyTo(out) }
-            }
-        }
-        runCatching {
-            MediaScannerConnection.scanFile(
-                applicationContext,
-                arrayOf(target.absolutePath),
-                arrayOf(mimeType),
-                null,
-            )
-        }
-        return Uri.fromFile(target)
-    }
-
-    private fun outputExtension(fileName: String, mimeType: String): String {
-        val ext = fileName.substringAfterLast('.', "").ifBlank {
-            when {
-                mimeType.contains("webm", ignoreCase = true) -> "webm"
-                else -> "mp4"
-            }
-        }
-        return ext.lowercase()
-    }
-
     private fun updateState(jobId: String, transform: (MergeJobRecord) -> MergeJobRecord) {
         MergeJobStore.update(applicationContext, jobId, transform)
     }
@@ -1543,6 +1215,18 @@ class MergeDownloadService : Service() {
         MergeJobState.ConvertingAudio,
     )
 }
+
+/**
+ * Free space a merge job needs: downloaded streams plus the output (~2x the media size), plus a
+ * margin. Null when no size is known, so unknown-size downloads are never blocked.
+ */
+internal fun requiredFreeBytes(videoSize: Long, audioSize: Long): Long? {
+    val media = videoSize.coerceAtLeast(0L) + audioSize.coerceAtLeast(0L)
+    if (media <= 0L) return null
+    return media * 2 + FREE_SPACE_MARGIN_BYTES
+}
+
+private const val FREE_SPACE_MARGIN_BYTES = 20L * 1024 * 1024
 
 internal fun convertVttToSrt(vtt: String): String {
     val lines = vtt.lines()
