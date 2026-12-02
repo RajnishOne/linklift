@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
     <style name="Theme.LinkLift" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/linklift_background</item>
-        <item name="android:windowSplashScreenBackground">@color/linklift_background</item>
+        <!-- Ignored below API 31 (Android 12 splash screen). -->
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/linklift_background</item>
     </style>
 </resources>
