@@ -1,11 +1,9 @@
-package com.rjnsdev.linklift.app.util
+package com.rjnsdev.linklift.engine.download
 
-import com.rjnsdev.linklift.engine.model.*
 
 import android.content.Context
 import android.net.Uri
 import com.rjnsdev.linklift.engine.model.FileConflictBehavior
-import com.rjnsdev.linklift.app.MergeDownloadService
 
 sealed interface FileConflictResolution {
     /** No conflict (or Rename picked a free name): save as [fileName]. */
@@ -23,7 +21,7 @@ sealed interface FileConflictResolution {
 }
 
 /** Pure outcome of [FileConflictResolver.decide]; free of Android types so it's unit-testable. */
-internal sealed interface ConflictDecision {
+sealed interface ConflictDecision {
     data class Proceed(val fileName: String) : ConflictDecision
     data object Skip : ConflictDecision
     data class Replace(val fileName: String) : ConflictDecision
@@ -41,12 +39,13 @@ object FileConflictResolver {
         fileName: String,
         subfolder: String?,
         behavior: FileConflictBehavior,
+        folder: DownloadFolder,
     ): FileConflictResolution {
-        val cleanSubfolder = MergeDownloadService.sanitizeSubfolder(subfolder)
-        val existingUri = findExistingMediaFile(context, fileName, cleanSubfolder)
+        val cleanSubfolder = DownloadFolder.sanitizeSubfolder(subfolder)
+        val existingUri = findExistingMediaFile(context, fileName, cleanSubfolder, folder)
             ?: return FileConflictResolution.Proceed(fileName)
         val decision = decide(fileName, behavior) { candidate ->
-            candidate == fileName || findExistingMediaFile(context, candidate, cleanSubfolder) != null
+            candidate == fileName || findExistingMediaFile(context, candidate, cleanSubfolder, folder) != null
         }
         return when (decision) {
             is ConflictDecision.Proceed -> FileConflictResolution.Proceed(decision.fileName)
@@ -59,7 +58,7 @@ object FileConflictResolver {
     }
 
     /** Pure decision logic; [exists] reports whether a file with that name is already saved. */
-    internal fun decide(
+    fun decide(
         fileName: String,
         behavior: FileConflictBehavior,
         exists: (String) -> Boolean,

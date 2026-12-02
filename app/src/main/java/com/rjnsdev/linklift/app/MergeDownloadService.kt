@@ -1,10 +1,12 @@
 package com.rjnsdev.linklift.app
 
+import com.rjnsdev.linklift.engine.download.*
+
 import com.rjnsdev.linklift.engine.model.*
 import com.rjnsdev.linklift.engine.util.*
 
-import com.rjnsdev.linklift.app.util.FileConflictResolver
-import com.rjnsdev.linklift.app.util.FileConflictResolution
+import com.rjnsdev.linklift.engine.download.FileConflictResolver
+import com.rjnsdev.linklift.engine.download.FileConflictResolution
 
 
 import android.app.Notification
@@ -29,38 +31,22 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import com.rjnsdev.linklift.app.util.DownloadPublisher
-import com.rjnsdev.linklift.engine.util.HttpClients
+import com.rjnsdev.linklift.engine.download.DownloadPublisher
 import com.rjnsdev.linklift.app.util.formatBytes
-import com.rjnsdev.linklift.engine.util.MediaRequestHeaders
-import com.rjnsdev.linklift.engine.util.executeCancellable
-import okhttp3.Request
-import okhttp3.Response
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
-import java.net.ProtocolException
-import java.net.SocketException
-import java.net.SocketTimeoutException
-import java.util.Locale
 import java.util.PriorityQueue
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
-import kotlin.math.min
 import com.rjnsdev.linklift.engine.util.buildGoogleVideoChunkUrl
-import com.rjnsdev.linklift.app.util.deleteDownloadedPhysicalFile
-import com.rjnsdev.linklift.app.util.findExistingMediaFile
+import com.rjnsdev.linklift.engine.download.deleteDownloadedPhysicalFile
 import com.rjnsdev.linklift.engine.util.isYouTubeUrl
 import com.rjnsdev.linklift.app.util.mergeJobToDownloadId
 
@@ -76,19 +62,8 @@ class MergeDownloadService : Service() {
         const val EXTRA_JOB_ID = "job_id"
         const val EXTRA_REQUEST = "merge_request"
 
-        private const val DOWNLOAD_MAX_ATTEMPTS = 4
-        private const val READ_TIMEOUT_SECONDS = 90L
-        private const val DOWNLOAD_RETRY_BASE_MS = 1_000L
-        private const val DOWNLOAD_RETRY_MAX_MS = 8_000L
 
-        fun sanitizeSubfolder(name: String?): String {
-            if (name.isNullOrBlank()) return ""
-            return name.trim()
-                .trim('/', '\\', '.')
-                .replace(Regex("""[\\:*?"<>|]+"""), "_")
-                .replace(Regex("""/+"""), "/")
-                .take(80)
-        }
+        fun sanitizeSubfolder(name: String?): String = DownloadFolder.sanitizeSubfolder(name)
 
         private val runningJobIds = ConcurrentHashMap.newKeySet<String>()
 
@@ -151,38 +126,6 @@ class MergeDownloadService : Service() {
             }
             context.startService(intent)
         }
-
-        internal fun resolveGoogleVideoExpectedSize(url: String, metadataSize: Long?): Long? {
-            val clen = url.toHttpUrlOrNull()?.queryParameter("clen")?.toLongOrNull()?.takeIf { it > 0L }
-            return clen ?: metadataSize?.takeIf { it > 0L }
-        }
-
-        internal fun parseContentRangeTotal(contentRange: String?): Long? {
-            if (contentRange.isNullOrBlank()) return null
-            val totalPart = contentRange.substringAfter('/', "").trim()
-            return totalPart.toLongOrNull()?.takeIf { it > 0L }
-        }
-
-        internal fun calculateSamplePts(
-            rawPts: Long,
-            isAudio: Boolean,
-            lastAudioPts: Long = -1L,
-            firstPtsOffset: Long = 0L,
-        ): Long {
-            val normalizedPts = if (firstPtsOffset < 0L) {
-                maxOf(rawPts - firstPtsOffset, 0L)
-            } else {
-                maxOf(rawPts, 0L)
-            }
-            return if (isAudio) {
-                if (normalizedPts <= lastAudioPts) lastAudioPts + 1L else normalizedPts
-            } else {
-                // Video frames (especially H.264 / H.265 with B-frames) arrive in decode order (DTS).
-                // Their presentation timestamps (PTS) are naturally non-monotonic.
-                // We must preserve the original container presentation timestamps to prevent frame judder and stutter.
-                normalizedPts
-            }
-        }
     }
 
     private data class QueuedTask(
@@ -205,22 +148,12 @@ class MergeDownloadService : Service() {
     private val queueMutex = Mutex()
     private val taskSequence = AtomicLong(0L)
     private var activeWorkerCount = 0
-    private val publisher by lazy { DownloadPublisher(applicationContext) }
+    private val publisher by lazy { DownloadPublisher(applicationContext, LinkLiftDownloadFolder) }
+    private val downloader by lazy { MediaDownloader() }
 
     private val notificationManager by lazy {
         getSystemService(NOTIFICATION_SERVICE) as NotificationManager
     }
-    private val okHttpClient by lazy {
-        HttpClients.shared.newBuilder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            // Generous read timeout: mobile networks can pause briefly, but a connection that
-            // stays silent this long is dead. The retry loop in downloadFile resumes from the
-            // partial file. (Previously 0 = infinite, which could hang a worker forever, #42.)
-            .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            .writeTimeout(60, TimeUnit.SECONDS)
-            .build()
-    }
-
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -484,7 +417,7 @@ class MergeDownloadService : Service() {
 
     private suspend fun runMergeJob(request: MergeDownloadRequest) {
         val conflictPolicy = FileConflictBehavior.fromStorageKey(request.conflictBehavior)
-        val resolution = FileConflictResolver.resolve(applicationContext, request.outputFileName, request.subfolder, conflictPolicy)
+        val resolution = FileConflictResolver.resolve(applicationContext, request.outputFileName, request.subfolder, conflictPolicy, LinkLiftDownloadFolder)
         if (resolution is FileConflictResolution.Skip) {
             updateState(request.jobId) {
                 it.copy(
@@ -561,7 +494,7 @@ class MergeDownloadService : Service() {
             coroutineScope {
                 val videoTask = if (hasVideo) {
                     async {
-                        downloadFile(
+                        downloader.download(
                             url = videoUrl,
                             headers = videoHeaders,
                             target = videoTemp,
@@ -580,7 +513,7 @@ class MergeDownloadService : Service() {
 
                 val audioTask = if (hasAudio) {
                     async {
-                        downloadFile(
+                        downloader.download(
                             url = audioUrl,
                             headers = audioHeaders,
                             target = audioTemp,
@@ -653,7 +586,7 @@ class MergeDownloadService : Service() {
 
             if (downloadSubtitles && !subtitleUrl.isNullOrBlank()) {
                 runCatching {
-                    downloadAndConvertSubtitle(subtitleUrl, subtitleExt, srtTemp)
+                    downloader.fetchSubtitleAsSrt(subtitleUrl, subtitleExt, srtTemp)
                     if (srtTemp.exists() && srtTemp.length() > 0L) {
                         val baseName = outputFileName.substringBeforeLast('.', outputFileName)
                         val srtFileName = "$baseName.srt"
@@ -670,7 +603,7 @@ class MergeDownloadService : Service() {
 
             if (downloadThumbnails && !thumbnailUrl.isNullOrBlank()) {
                 runCatching {
-                    val thumbExt = downloadThumbnailFile(thumbnailUrl, thumbTemp)
+                    val thumbExt = downloader.fetchThumbnail(thumbnailUrl, thumbTemp)
                     if (thumbExt != null && thumbTemp.exists() && thumbTemp.length() > 0L) {
                         val baseName = outputFileName.substringBeforeLast('.', outputFileName)
                         val thumbFileName = "$baseName.$thumbExt"
@@ -750,283 +683,6 @@ class MergeDownloadService : Service() {
             runCatching { if (thumbTemp.exists()) thumbTemp.delete() }
             runCatching { if (descTemp.exists()) descTemp.delete() }
         }
-    }
-
-    private fun downloadAndConvertSubtitle(url: String, ext: String?, target: File) {
-        val request = Request.Builder().url(url).build()
-        okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return
-            val body = response.body?.string().orEmpty()
-            if (body.isBlank()) return
-            val srt = if (ext.equals("vtt", ignoreCase = true) || body.contains("WEBVTT")) {
-                convertVttToSrt(body)
-            } else {
-                body
-            }
-            target.writeText(srt, Charsets.UTF_8)
-        }
-    }
-
-    private fun downloadThumbnailFile(url: String, target: File): String? {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", linkLiftUserAgent)
-            .build()
-        okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            val body = response.body ?: return null
-            target.outputStream().use { out ->
-                body.byteStream().copyTo(out)
-            }
-            val contentType = response.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
-            return when {
-                contentType.contains("webp") -> "webp"
-                contentType.contains("png") -> "png"
-                url.contains(".webp", ignoreCase = true) -> "webp"
-                url.contains(".png", ignoreCase = true) -> "png"
-                else -> "jpg"
-            }
-        }
-    }
-
-    private suspend fun downloadFile(
-        url: String,
-        headers: Map<String, String>,
-        target: File,
-        expectedSize: Long? = null,
-        onProgress: (Long, Long?) -> Unit,
-    ) {
-        var attempt = 0
-        var lastError: Throwable? = null
-        while (attempt < DOWNLOAD_MAX_ATTEMPTS) {
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            val bytesBefore = target.takeIf { it.exists() }?.length() ?: 0L
-            try {
-                downloadFileAttempt(url, headers, target, expectedSize, onProgress)
-                return
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Throwable) {
-                // A user cancel aborts the HTTP call, which surfaces as an IOException here.
-                // Rethrow it as cancellation instead of treating it as a retryable failure.
-                kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                lastError = error
-                // Attempts that made progress don't count towards the limit: a slow connection
-                // that times out now and then keeps resuming instead of failing after 4 stalls.
-                val madeProgress = (target.takeIf { it.exists() }?.length() ?: 0L) > bytesBefore
-                attempt = if (madeProgress) 1 else attempt + 1
-                if (attempt >= DOWNLOAD_MAX_ATTEMPTS || !isTransientDownloadFailure(error)) {
-                    throw error
-                }
-                delay(downloadRetryDelayMs(attempt))
-            }
-        }
-        throw lastError ?: IOException("Download failed after $DOWNLOAD_MAX_ATTEMPTS attempts")
-    }
-
-    private suspend fun downloadFileAttempt(
-        url: String,
-        headers: Map<String, String>,
-        target: File,
-        expectedSize: Long? = null,
-        onProgress: (Long, Long?) -> Unit,
-    ) {
-        val resumeFrom = target.takeIf { it.exists() }?.length()?.takeIf { it > 0L } ?: 0L
-        val builder = Request.Builder().url(url)
-        val effectiveUserAgent = MediaRequestHeaders.userAgent(headers)
-
-        if (MediaRequestHeaders.isGoogleVideo(url)) {
-            val totalBytes = resolveGoogleVideoExpectedSize(url, expectedSize)
-            downloadGoogleVideoChunked(url, headers, target, effectiveUserAgent, totalBytes, onProgress)
-            return
-        }
-
-        builder.header("User-Agent", effectiveUserAgent)
-        MediaRequestHeaders.forwardable(url, headers).forEach { (name, value) -> builder.header(name, value) }
-        if (resumeFrom > 0L) {
-            builder.header("Range", "bytes=$resumeFrom-")
-        }
-
-        Log.d("MergeDownloadService", "Starting HTTP download from: ${url.take(80)}... target: ${target.name} resumeFrom: $resumeFrom UA: $effectiveUserAgent")
-        okHttpClient.newCall(builder.get().build()).executeCancellable { resp ->
-            Log.d("MergeDownloadService", "HTTP response code: ${resp.code} for target: ${target.name} content-length: ${resp.header("Content-Length")}")
-            if (resp.code == 416 && resumeFrom > 0L) {
-                onProgress(resumeFrom, resumeFrom)
-                return
-            }
-            if (!resp.isSuccessful) {
-                val retryable = isRetryableHttpCode(resp.code)
-                Log.e("MergeDownloadService", "Download failed: HTTP ${resp.code} for $url")
-                val isYt = isYouTubeUrl(url) || url.contains("googlevideo.com")
-                val detail = if (resp.code == 403 && isYt) {
-                    "HTTP 403 (GoogleVideo stream forbidden)"
-                } else {
-                    "HTTP ${resp.code}${if (retryable) " (retryable)" else ""}"
-                }
-                throw IOException("Download failed: $detail for $url")
-            }
-            val body = resp.body ?: throw IOException("Empty response body for $url")
-            val append = resp.code == 206
-            if (resumeFrom > 0L && !append) {
-                target.delete()
-            }
-            val total = contentLengthTotal(resp, resumeFrom, body.contentLength())
-            FileOutputStream(target, append).use { output ->
-                body.byteStream().use { input ->
-                    val buffer = ByteArray(64 * 1024)
-                    var read: Int
-                    var bytesSoFar = if (append) resumeFrom else 0L
-                    var lastReported = 0L
-                    while (input.read(buffer).also { read = it } > 0) {
-                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                        output.write(buffer, 0, read)
-                        bytesSoFar += read
-                        val now = System.currentTimeMillis()
-                        if (now - lastReported >= 250L) {
-                            lastReported = now
-                            onProgress(bytesSoFar, total)
-                        }
-                    }
-                    onProgress(bytesSoFar, total)
-                }
-            }
-        }
-    }
-
-    private suspend fun downloadGoogleVideoChunked(
-        url: String,
-        headers: Map<String, String>,
-        target: File,
-        effectiveUserAgent: String,
-        initialTotalBytes: Long?,
-        onProgress: (Long, Long?) -> Unit,
-    ) {
-        val chunkSize = 10 * 1024 * 1024L // 10MB chunks
-        var totalBytes = initialTotalBytes
-        var bytesSoFar = target.takeIf { it.exists() }?.length() ?: 0L
-        if (totalBytes != null && totalBytes > 0L && bytesSoFar >= totalBytes) {
-            onProgress(totalBytes, totalBytes)
-            return
-        }
-
-        val sanitizedHeaders = MediaRequestHeaders.forwardable(url, headers)
-
-        var requestNumber = (bytesSoFar / chunkSize).toInt()
-        FileOutputStream(target, true).use { output ->
-            while (totalBytes == null || bytesSoFar < totalBytes!!) {
-                kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                val chunkEnd = totalBytes?.let { minOf(bytesSoFar + chunkSize - 1L, it - 1L) }
-                    ?: (bytesSoFar + chunkSize - 1L)
-                requestNumber++
-                val chunkUrl = buildGoogleVideoChunkUrl(url, bytesSoFar, chunkEnd, requestNumber)
-                val reqBuilder = Request.Builder()
-                    .url(chunkUrl)
-                    .header("User-Agent", effectiveUserAgent)
-
-                sanitizedHeaders.forEach { (k, v) -> reqBuilder.header(k, v) }
-
-                okHttpClient.newCall(reqBuilder.get().build()).executeCancellable { resp ->
-                    if (resp.code == 416 && bytesSoFar > 0L) {
-                        onProgress(bytesSoFar, bytesSoFar)
-                        return
-                    }
-                    if (!resp.isSuccessful) {
-                        val isYt = url.contains("googlevideo.com")
-                        val retryNote = if (isRetryableHttpCode(resp.code)) " (retryable)" else ""
-                        val detail = if (resp.code == 403 && isYt) {
-                            "HTTP 403 (GoogleVideo CDN rejected range $bytesSoFar-$chunkEnd)"
-                        } else {
-                            "HTTP ${resp.code}$retryNote"
-                        }
-                        throw IOException("Download chunk failed: $detail for $chunkUrl")
-                    }
-
-                    if (totalBytes == null || totalBytes!! <= 0L) {
-                        val resolvedTotal = parseContentRangeTotal(resp.header("Content-Range"))
-                        if (resolvedTotal != null && resolvedTotal > 0L) {
-                            totalBytes = resolvedTotal
-                        }
-                    }
-
-                    val body = resp.body ?: throw IOException("Empty response body for $chunkUrl")
-                    val buffer = ByteArray(64 * 1024)
-                    var read: Int
-                    var chunkBytesRead = 0L
-                    var lastReported = 0L
-                    body.byteStream().use { input ->
-                        while (input.read(buffer).also { read = it } > 0) {
-                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                            output.write(buffer, 0, read)
-                            bytesSoFar += read
-                            chunkBytesRead += read
-                            val now = System.currentTimeMillis()
-                            if (now - lastReported >= 250L) {
-                                lastReported = now
-                                onProgress(bytesSoFar, totalBytes)
-                            }
-                        }
-                    }
-                    val expectedChunkBytes = chunkEnd - (bytesSoFar - chunkBytesRead) + 1L
-                    if (totalBytes == null && chunkBytesRead < expectedChunkBytes) {
-                        totalBytes = bytesSoFar
-                    }
-                    if (chunkBytesRead == 0L) {
-                        break
-                    }
-                }
-                onProgress(bytesSoFar, totalBytes)
-            }
-        }
-    }
-
-    private fun contentLengthTotal(
-        response: Response,
-        resumeFrom: Long,
-        bodyLength: Long,
-    ): Long? {
-        parseContentRangeTotal(response.header("Content-Range"))?.let { return it }
-        if (bodyLength > 0L) {
-            return if (resumeFrom > 0L) resumeFrom + bodyLength else bodyLength
-        }
-        return null
-    }
-
-    private fun downloadRetryDelayMs(attempt: Int): Long {
-        val exponent = attempt - 1
-        val scaled = DOWNLOAD_RETRY_BASE_MS * (1L shl exponent.coerceAtMost(3))
-        return min(scaled, DOWNLOAD_RETRY_MAX_MS)
-    }
-
-    private fun isRetryableHttpCode(code: Int): Boolean =
-        code == 408 || code == 429 || code in 500..599
-
-    private fun isTransientDownloadFailure(error: Throwable): Boolean {
-        var cause: Throwable? = error
-        while (cause != null) {
-            when (cause) {
-                is SocketException,
-                is SocketTimeoutException,
-                is ProtocolException,
-                -> return true
-                is IOException -> {
-                    val message = cause.message?.lowercase(Locale.ROOT).orEmpty()
-                    if (message.contains("connection reset") ||
-                        message.contains("connection abort") ||
-                        message.contains("software caused connection abort") ||
-                        message.contains("broken pipe") ||
-                        message.contains("unexpected end of stream") ||
-                        message.contains("connection closed") ||
-                        message.contains("timeout") ||
-                        message.contains("timed out") ||
-                        message.contains("(retryable)")
-                    ) {
-                        return true
-                    }
-                }
-            }
-            cause = cause.cause
-        }
-        return false
     }
 
     private fun updateState(jobId: String, transform: (MergeJobRecord) -> MergeJobRecord) {
@@ -1217,66 +873,4 @@ class MergeDownloadService : Service() {
         MergeJobState.Muxing,
         MergeJobState.ConvertingAudio,
     )
-}
-
-/**
- * Free space a merge job needs: downloaded streams plus the output (~2x the media size), plus a
- * margin. Null when no size is known, so unknown-size downloads are never blocked.
- */
-internal fun requiredFreeBytes(videoSize: Long, audioSize: Long): Long? {
-    val media = videoSize.coerceAtLeast(0L) + audioSize.coerceAtLeast(0L)
-    if (media <= 0L) return null
-    return media * 2 + FREE_SPACE_MARGIN_BYTES
-}
-
-private const val FREE_SPACE_MARGIN_BYTES = 20L * 1024 * 1024
-
-internal fun convertVttToSrt(vtt: String): String {
-    val lines = vtt.lines()
-    val out = StringBuilder()
-    var cueIndex = 1
-    var i = 0
-    // Skip WEBVTT header and header comments/styles
-    while (i < lines.size) {
-        val line = lines[i].trim()
-        if (line.contains("-->")) break
-        i++
-    }
-
-    var inCue = false
-    while (i < lines.size) {
-        val line = lines[i].trim()
-        if (line.contains("-->")) {
-            val parts = line.split("-->")
-            if (parts.size >= 2) {
-                val start = normalizeVttTimestamp(parts[0].trim())
-                val endPart = parts[1].trim()
-                val end = normalizeVttTimestamp(endPart.substringBefore(" ").trim())
-                if (out.isNotEmpty()) out.append("\n")
-                out.append(cueIndex++).append("\n")
-                out.append("$start --> $end\n")
-                inCue = true
-            }
-        } else if (line.isBlank()) {
-            if (inCue) {
-                out.append("\n")
-                inCue = false
-            }
-        } else if (inCue) {
-            val cleaned = line.replace(Regex("<[^>]+>"), "")
-            out.append(cleaned).append("\n")
-        }
-        i++
-    }
-    return out.toString().trim() + "\n"
-}
-
-private fun normalizeVttTimestamp(raw: String): String {
-    val comma = raw.replace('.', ',')
-    val parts = comma.split(":")
-    return when (parts.size) {
-        2 -> "00:${parts[0].padStart(2, '0')}:${parts[1]}"
-        3 -> "${parts[0].padStart(2, '0')}:${parts[1]}:${parts[2]}"
-        else -> comma
-    }
 }

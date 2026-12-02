@@ -39,10 +39,10 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run unit tests (app + engine)
-        run: ./gradlew testDebugUnitTest :engine:engine-core:testDebugUnitTest --no-daemon
+        run: ./gradlew testDebugUnitTest :engine:engine-core:testDebugUnitTest :engine:engine-download:testDebugUnitTest --no-daemon
 
       - name: Run Android lint (app + engine)
-        run: ./gradlew lintDebug :engine:engine-core:lintDebug :engine:engine-mp3:lintDebug --no-daemon
+        run: ./gradlew lintDebug :engine:engine-core:lintDebug :engine:engine-mp3:lintDebug :engine:engine-download:lintDebug --no-daemon
 
       - name: Upload test and lint reports
         if: failure()

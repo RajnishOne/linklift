@@ -1,5 +1,7 @@
 package com.rjnsdev.linklift.app
 
+import com.rjnsdev.linklift.engine.download.*
+
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -28,3 +30,6 @@ internal object PreferenceKeys {
     val downloadDescriptions = booleanPreferencesKey("download_descriptions")
     val playlistItemLimit = stringPreferencesKey("playlist_item_limit")
 }
+
+/** LinkLift saves into Download/LinkLift (engine apps each pass their own folder). */
+val LinkLiftDownloadFolder = com.rjnsdev.linklift.engine.download.DownloadFolder("LinkLift")
