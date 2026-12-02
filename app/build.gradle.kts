@@ -144,6 +144,7 @@ chaquopy {
 
 dependencies {
     implementation("com.rjnsdev.linklift.engine:engine-core")
+    implementation("com.rjnsdev.linklift.engine:engine-mp3")
     implementation("org.jetbrains.kotlin:kotlin-parcelize-runtime")
     implementation(libs.androidx.core.ktx)
 

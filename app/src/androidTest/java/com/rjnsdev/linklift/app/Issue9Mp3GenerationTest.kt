@@ -9,8 +9,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
-import com.rjnsdev.linklift.app.util.AudioToMp3Converter
-import com.rjnsdev.linklift.app.util.Mp3Encoder
+import com.rjnsdev.linklift.engine.mp3.AudioToMp3Converter
+import com.rjnsdev.linklift.engine.mp3.Mp3Encoder
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Request

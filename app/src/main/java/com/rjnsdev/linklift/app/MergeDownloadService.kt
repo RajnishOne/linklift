@@ -19,7 +19,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import com.rjnsdev.linklift.app.util.AudioToMp3Converter
+import com.rjnsdev.linklift.engine.mp3.AudioToMp3Converter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

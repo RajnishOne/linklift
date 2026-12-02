@@ -9,7 +9,7 @@
 extern "C" {
 
 JNIEXPORT jlong JNICALL
-Java_com_rjnsdev_linklift_app_util_Mp3Encoder_nativeInit(
+Java_com_rjnsdev_linklift_engine_mp3_Mp3Encoder_nativeInit(
         JNIEnv *env,
         jobject /* this */,
         jint inSampleRate,
@@ -68,7 +68,7 @@ Java_com_rjnsdev_linklift_app_util_Mp3Encoder_nativeInit(
 }
 
 JNIEXPORT jint JNICALL
-Java_com_rjnsdev_linklift_app_util_Mp3Encoder_nativeEncodeInterleaved(
+Java_com_rjnsdev_linklift_engine_mp3_Mp3Encoder_nativeEncodeInterleaved(
         JNIEnv *env,
         jobject /* this */,
         jlong handle,
@@ -105,7 +105,7 @@ Java_com_rjnsdev_linklift_app_util_Mp3Encoder_nativeEncodeInterleaved(
 }
 
 JNIEXPORT jint JNICALL
-Java_com_rjnsdev_linklift_app_util_Mp3Encoder_nativeFlush(
+Java_com_rjnsdev_linklift_engine_mp3_Mp3Encoder_nativeFlush(
         JNIEnv *env,
         jobject /* this */,
         jlong handle,
@@ -131,7 +131,7 @@ Java_com_rjnsdev_linklift_app_util_Mp3Encoder_nativeFlush(
 }
 
 JNIEXPORT void JNICALL
-Java_com_rjnsdev_linklift_app_util_Mp3Encoder_nativeClose(
+Java_com_rjnsdev_linklift_engine_mp3_Mp3Encoder_nativeClose(
         JNIEnv */* env */,
         jobject /* this */,
         jlong handle
