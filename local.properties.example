@@ -4,6 +4,6 @@
 # On Windows:
 # sdk.dir=C\:\\Users\\username\\AppData\\Local\\Android\\Sdk
 
-## (Optional) Custom Python 3.10 executable path for Chaquopy build:
-# python.path=/opt/homebrew/bin/python3.10
+## (Optional) Custom Python 3.13 executable path for Chaquopy build:
+# python.path=/opt/homebrew/bin/python3.13
 

@@ -67,7 +67,7 @@ LinkLift
 ```
 
 - **UI Framework**: [Jetpack Compose](https://developer.android.com/jetpack/compose) with Material 3 components.
-- **Embedded Python Engine**: [Chaquopy 17](https://chaquo.com/chaquopy/) running Python 3.10 with `yt-dlp` and `instaloader`.
+- **Embedded Python Engine**: [Chaquopy 17](https://chaquo.com/chaquopy/) running Python 3.13 with `yt-dlp` and `instaloader`.
 - **Media Playback**: [AndroidX Media3 (ExoPlayer)](https://developer.android.com/guide/topics/media/media3).
 - **Networking**: [OkHttp 4](https://square.github.io/okhttp/) with custom header sanitization and resilient retries.
 - **Image Loading**: [Coil](https://coil-kt.github.io/coil/).
@@ -81,19 +81,21 @@ LinkLift
 
 1. **Java Development Kit (JDK)**: JDK 17 or JDK 21 (e.g., Eclipse Temurin or OpenJDK).
 2. **Android SDK**: Android SDK with API Level 34+ installed.
-3. **Python 3.10**: Required on your development machine for Chaquopy build-time packaging.
-   - **macOS**: `brew install python@3.10`
-   - **Ubuntu/Debian**: `sudo apt update && sudo apt install python3.10 python3.10-venv`
-   - **Windows**: Install Python 3.10 from [python.org](https://www.python.org/downloads/) and ensure it is added to your `PATH`.
+3. **Python 3.13**: Required on your development machine for Chaquopy build-time packaging.
+   - **macOS**: `brew install python@3.13`
+   - **Ubuntu/Debian**: `sudo apt update && sudo apt install python3.13 python3.13-venv`
+   - **Windows**: Install Python 3.13 from [python.org](https://www.python.org/downloads/) and ensure it is added to your `PATH`.
 
 ---
 
 ### Step 1: Clone the Repository
 
 ```bash
-git clone https://github.com/RajnishOne/linklift.git
-cd LinkLift
+git clone --recurse-submodules https://github.com/RajnishOne/linklift.git
+cd linklift
 ```
+
+The download/extraction engine lives in its own repository, [linklift-engine](https://github.com/RajnishOne/linklift-engine), checked out as a git submodule at `engine/`. If you already cloned without submodules, run `git submodule update --init`.
 
 ---
 
@@ -109,8 +111,8 @@ Edit `local.properties`:
 ```properties
 sdk.dir=/path/to/your/android-sdk
 
-# (Optional) Explicit path to Python 3.10 if not auto-detected:
-# python.path=/opt/homebrew/bin/python3.10
+# (Optional) Explicit path to Python 3.13 if not auto-detected:
+# python.path=/opt/homebrew/bin/python3.13
 ```
 
 ---
@@ -124,7 +126,7 @@ sdk.dir=/path/to/your/android-sdk
 
 #### Run Python Resolver Tests:
 ```bash
-python3 app/src/main/python/test_resolvers.py
+python3 engine/engine-python/src/test/python/test_resolvers.py
 ```
 
 #### Build Debug APK:
