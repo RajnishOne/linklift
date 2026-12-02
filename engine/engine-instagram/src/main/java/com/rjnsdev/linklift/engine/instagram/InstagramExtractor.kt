@@ -1,13 +1,11 @@
-package com.rjnsdev.linklift.app.extractor
+package com.rjnsdev.linklift.engine.instagram
 
-import com.rjnsdev.linklift.engine.python.*
+import com.rjnsdev.linklift.engine.util.*
+
 
 import com.rjnsdev.linklift.engine.model.*
 
-import android.content.Context
 import android.net.Uri
-import com.rjnsdev.linklift.app.*
-import com.rjnsdev.linklift.app.util.*
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -18,9 +16,8 @@ import java.net.URI
 import java.util.Locale
 
 class InstagramExtractor(
-    private val context: Context,
     private val okHttpClient: OkHttpClient,
-    private val pythonMediaResolver: PythonMediaResolver,
+    private val plugin: InstagramResolverPlugin? = null,
 ) {
     private val instagramWebAppId = "936619743392459"
     private val instagramReelGraphQlDocId = "24368985919464652"
@@ -49,17 +46,10 @@ class InstagramExtractor(
 
     fun instagramDescription(pageUrl: String): String = InstagramHtmlExtractor.description(pageUrl)
 
-    fun inspectInstagramWithInstaloader(url: String): MediaPreview? {
+    fun inspectWithShortcodeResolver(url: String): MediaPreview? {
         val shortcode = instagramShortcode(url) ?: return null
-        return runCatching {
-            val payload = pythonMediaResolver.resolveInstagramShortcode(shortcode)
-            pythonMediaResolver.buildPreviewFromPythonPayload(
-                sourceUrl = url,
-                payload = payload,
-                defaultDescription = instagramDescription(url),
-                hostLabelOverride = "Instagram",
-            )
-        }.getOrNull()
+        val resolver = plugin ?: return null
+        return runCatching { resolver.resolveShortcode(url, shortcode, instagramDescription(url)) }.getOrNull()
     }
 
     /** Bounded client for the reel fallbacks so a slow endpoint can't stall the chain (#59). */
@@ -152,11 +142,11 @@ class InstagramExtractor(
         url: String,
         fallbackInspectMediaUrl: suspend (String) -> MediaPreview,
     ): MediaPreview {
-        inspectInstagramWithInstaloader(url)?.let { return it }
+        inspectWithShortcodeResolver(url)?.let { return it }
 
         runCatching { fallbackInspectMediaUrl(url) }.getOrNull()?.let { return it }
 
-        return runCatching { pythonMediaResolver.invokePythonResolver(url) }
+        return runCatching { plugin?.resolveUrl(url) }
             .getOrNull()
             ?: throw IllegalArgumentException(
                 "Couldn't read this Instagram link. Try another public post or reel link."

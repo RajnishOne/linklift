@@ -100,6 +100,7 @@ dependencies {
     implementation("com.rjnsdev.linklift.engine:engine-mp3")
     implementation("com.rjnsdev.linklift.engine:engine-download")
     implementation("com.rjnsdev.linklift.engine:engine-python")
+    implementation("com.rjnsdev.linklift.engine:engine-instagram")
     implementation("org.jetbrains.kotlin:kotlin-parcelize-runtime")
     implementation(libs.androidx.core.ktx)
 

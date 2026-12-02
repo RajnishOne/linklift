@@ -80,6 +80,8 @@ chaquopy {
 
 dependencies {
     api(project(":engine-core"))
+    // PythonInstagramResolver plugs Instaloader/yt-dlp into the Instagram extractor.
+    api(project(":engine-instagram"))
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
     androidTestImplementation(libs.androidx.test.runner)
