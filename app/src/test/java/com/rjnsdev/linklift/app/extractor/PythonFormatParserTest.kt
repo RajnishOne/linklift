@@ -1,6 +1,8 @@
 package com.rjnsdev.linklift.app.extractor
 
-import com.rjnsdev.linklift.app.MediaKind
+import com.rjnsdev.linklift.engine.model.*
+
+import com.rjnsdev.linklift.engine.model.MediaKind
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -1,5 +1,7 @@
 package com.rjnsdev.linklift.app.ui
 
+import com.rjnsdev.linklift.engine.util.*
+
 import com.rjnsdev.linklift.app.*
 
 import androidx.compose.foundation.horizontalScroll
@@ -59,8 +61,8 @@ import com.rjnsdev.linklift.app.ui.theme.LinkLiftYouTubeRed
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.res.stringResource
 import com.rjnsdev.linklift.app.R
-import com.rjnsdev.linklift.app.util.extractAllUrls
-import com.rjnsdev.linklift.app.util.looksLikePlaylistUrl
+import com.rjnsdev.linklift.engine.util.extractAllUrls
+import com.rjnsdev.linklift.engine.util.looksLikePlaylistUrl
 
 
 

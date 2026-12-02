@@ -1,9 +1,10 @@
-package com.rjnsdev.linklift.app.util
+package com.rjnsdev.linklift.engine.util
 
-import com.rjnsdev.linklift.app.AudioFormatPreference
-import com.rjnsdev.linklift.app.MediaFormat
-import com.rjnsdev.linklift.app.MediaKind
-import com.rjnsdev.linklift.app.linkLiftUserAgent
+import com.rjnsdev.linklift.engine.model.*
+
+import com.rjnsdev.linklift.engine.model.AudioFormatPreference
+import com.rjnsdev.linklift.engine.model.MediaFormat
+import com.rjnsdev.linklift.engine.model.MediaKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -61,7 +62,7 @@ class DownloadPlanningTest {
     @Test
     fun userAgentPrefersExtractorValueCaseInsensitively() {
         assertEquals("yt-ua", MediaRequestHeaders.userAgent(mapOf("user-agent" to "yt-ua")))
-        assertEquals(linkLiftUserAgent, MediaRequestHeaders.userAgent(emptyMap()))
+        assertEquals(DEFAULT_USER_AGENT, MediaRequestHeaders.userAgent(emptyMap()))
         assertTrue(MediaRequestHeaders.isGoogleVideo("https://rr3---sn-x.googlevideo.com/videoplayback"))
         assertFalse(MediaRequestHeaders.isGoogleVideo(null))
     }

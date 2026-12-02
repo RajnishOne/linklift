@@ -1,6 +1,5 @@
-package com.rjnsdev.linklift.app.util
+package com.rjnsdev.linklift.engine.util
 
-import com.rjnsdev.linklift.app.linkLiftUserAgent
 import java.util.Locale
 
 /**
@@ -8,7 +7,7 @@ import java.util.Locale
  * media (downloads, chunked GoogleVideo requests, in-app preview). Previously duplicated in four
  * places with slightly different lists (#64).
  */
-internal object MediaRequestHeaders {
+object MediaRequestHeaders {
 
     /**
      * Browser-fingerprint headers that make the GoogleVideo CDN reject range requests with 403
@@ -27,7 +26,7 @@ internal object MediaRequestHeaders {
     /** The extractor's User-Agent if it supplied one, otherwise the app default. */
     fun userAgent(headers: Map<String, String>): String =
         headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
-            ?: linkLiftUserAgent
+            ?: DEFAULT_USER_AGENT
 
     /**
      * Headers to forward for [url]. Always excludes `User-Agent` (callers set exactly one, from

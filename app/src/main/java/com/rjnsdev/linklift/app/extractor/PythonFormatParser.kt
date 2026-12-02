@@ -1,9 +1,12 @@
 package com.rjnsdev.linklift.app.extractor
 
-import com.rjnsdev.linklift.app.MediaFormat
-import com.rjnsdev.linklift.app.MediaKind
-import com.rjnsdev.linklift.app.util.optIntOrNull
-import com.rjnsdev.linklift.app.util.optLongOrNull
+import com.rjnsdev.linklift.engine.model.*
+import com.rjnsdev.linklift.engine.util.*
+
+import com.rjnsdev.linklift.engine.model.MediaFormat
+import com.rjnsdev.linklift.engine.model.MediaKind
+import com.rjnsdev.linklift.engine.util.optIntOrNull
+import com.rjnsdev.linklift.engine.util.optLongOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale

@@ -1,4 +1,4 @@
-package com.rjnsdev.linklift.app.extractor
+package com.rjnsdev.linklift.engine.util
 
 /**
  * Runs [start] at most once, even when several threads ask at the same time, and makes every
@@ -8,7 +8,7 @@ package com.rjnsdev.linklift.app.extractor
  *
  * If [start] throws, nothing is recorded and the next caller retries.
  */
-internal class StartOnce(
+class StartOnce(
     private val isStarted: () -> Boolean,
     private val start: () -> Unit,
 ) {

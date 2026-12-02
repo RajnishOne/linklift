@@ -38,11 +38,11 @@ jobs:
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x gradlew
 
-      - name: Run unit tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+      - name: Run unit tests (app + engine)
+        run: ./gradlew testDebugUnitTest :engine:engine-core:testDebugUnitTest --no-daemon
 
-      - name: Run Android lint
-        run: ./gradlew lintDebug --no-daemon
+      - name: Run Android lint (app + engine)
+        run: ./gradlew lintDebug :engine:engine-core:lintDebug --no-daemon
 
       - name: Upload test and lint reports
         if: failure()
@@ -52,6 +52,8 @@ jobs:
           path: |
             app/build/reports/
             app/build/test-results/
+            engine/*/build/reports/
+            engine/*/build/test-results/
           retention-days: 7
 
   python:

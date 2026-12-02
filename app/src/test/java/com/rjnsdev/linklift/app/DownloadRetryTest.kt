@@ -1,12 +1,15 @@
 package com.rjnsdev.linklift.app
 
+import com.rjnsdev.linklift.engine.model.*
+import com.rjnsdev.linklift.engine.util.*
+
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.rjnsdev.linklift.app.util.extractSubfolderFromUriString
-import com.rjnsdev.linklift.app.util.isYouTubeUrl
+import com.rjnsdev.linklift.engine.util.isYouTubeUrl
 
 class DownloadRetryTest {
 

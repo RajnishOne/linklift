@@ -1,6 +1,6 @@
-package com.rjnsdev.linklift.app.extractor
+package com.rjnsdev.linklift.engine.model
 
-import com.rjnsdev.linklift.app.MediaKind
+import com.rjnsdev.linklift.engine.model.MediaKind
 
 data class ExtractedPageMedia(
     val mediaUrl: String,

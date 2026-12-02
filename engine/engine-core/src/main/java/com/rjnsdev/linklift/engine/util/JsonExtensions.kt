@@ -1,8 +1,8 @@
-package com.rjnsdev.linklift.app.util
+package com.rjnsdev.linklift.engine.util
 
 import org.json.JSONObject
 
-internal fun JSONObject.optIntOrNull(name: String): Int? {
+fun JSONObject.optIntOrNull(name: String): Int? {
     val value = opt(name) ?: return null
     return when (value) {
         is Number -> value.toInt().takeIf { it != 0 || value.toDouble() != 0.0 }
@@ -11,7 +11,7 @@ internal fun JSONObject.optIntOrNull(name: String): Int? {
     }
 }
 
-internal fun JSONObject.optLongOrNull(name: String): Long? {
+fun JSONObject.optLongOrNull(name: String): Long? {
     val value = opt(name) ?: return null
     return when (value) {
         is Number -> value.toLong().takeIf { it > 0L }

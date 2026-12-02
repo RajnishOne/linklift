@@ -1,5 +1,7 @@
 package com.rjnsdev.linklift.app.util
 
+import com.rjnsdev.linklift.engine.model.*
+
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat

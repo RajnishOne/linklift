@@ -1,5 +1,8 @@
 package com.rjnsdev.linklift.app.extractor
 
+import com.rjnsdev.linklift.engine.model.*
+import com.rjnsdev.linklift.engine.util.*
+
 import android.content.Context
 import android.net.Uri
 import android.webkit.URLUtil

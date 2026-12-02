@@ -1,14 +1,17 @@
 package com.rjnsdev.linklift.app
 
+import com.rjnsdev.linklift.engine.model.*
+import com.rjnsdev.linklift.engine.util.*
+
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.rjnsdev.linklift.app.util.buildSafeFileName
-import com.rjnsdev.linklift.app.util.multiItemFileName
-import com.rjnsdev.linklift.app.util.shouldDownloadWithMergeService
+import com.rjnsdev.linklift.engine.util.buildSafeFileName
+import com.rjnsdev.linklift.engine.util.multiItemFileName
+import com.rjnsdev.linklift.engine.util.shouldDownloadWithMergeService
 
 /**
  * Unit tests verifying stream format structure, MediaMuxer merge requirements,

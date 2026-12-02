@@ -1,5 +1,7 @@
 package com.rjnsdev.linklift.app.extractor
 
+import com.rjnsdev.linklift.engine.model.*
+
 import android.content.Context
 import android.net.Uri
 import com.chaquo.python.Python

@@ -22,3 +22,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "Link Lift"
 include(":app")
+
+// Media extraction/download engine, built from source as an included build.
+includeBuild("engine")

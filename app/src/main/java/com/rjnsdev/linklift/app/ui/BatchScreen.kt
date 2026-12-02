@@ -1,5 +1,7 @@
 package com.rjnsdev.linklift.app.ui
 
+import com.rjnsdev.linklift.engine.model.*
+
 import com.rjnsdev.linklift.app.*
 
 import androidx.compose.animation.AnimatedVisibility
@@ -59,7 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rjnsdev.linklift.app.QualityPreset
+import com.rjnsdev.linklift.engine.model.QualityPreset
 import com.rjnsdev.linklift.app.ui.BatchQualityDialog
 import com.rjnsdev.linklift.app.ui.FolderSelectionDialog
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftAccent

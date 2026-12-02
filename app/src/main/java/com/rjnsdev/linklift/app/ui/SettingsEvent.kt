@@ -1,10 +1,12 @@
 package com.rjnsdev.linklift.app.ui
 
-import com.rjnsdev.linklift.app.AudioFormatPreference
-import com.rjnsdev.linklift.app.FileConflictBehavior
+import com.rjnsdev.linklift.engine.model.*
+
+import com.rjnsdev.linklift.engine.model.AudioFormatPreference
+import com.rjnsdev.linklift.engine.model.FileConflictBehavior
 import com.rjnsdev.linklift.app.PlaylistItemLimit
-import com.rjnsdev.linklift.app.QualityPreset
-import com.rjnsdev.linklift.app.VideoFormatPreference
+import com.rjnsdev.linklift.engine.model.QualityPreset
+import com.rjnsdev.linklift.engine.model.VideoFormatPreference
 
 sealed interface SettingsEvent {
     data class WifiOnlyChanged(val enabled: Boolean) : SettingsEvent

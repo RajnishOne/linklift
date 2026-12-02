@@ -1,4 +1,4 @@
-package com.rjnsdev.linklift.app.util
+package com.rjnsdev.linklift.engine.util
 
 import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -21,7 +21,7 @@ import java.io.IOException
  * thread is still blocked. `inline` keeps non-local `return`/`break` working inside [block].
  */
 @OptIn(InternalCoroutinesApi::class)
-internal suspend inline fun <T> Call.executeCancellable(block: (Response) -> T): T {
+suspend inline fun <T> Call.executeCancellable(block: (Response) -> T): T {
     val call = this
     val handle = currentCoroutineContext()[Job]
         ?.invokeOnCompletion(onCancelling = true, invokeImmediately = true) { call.cancel() }

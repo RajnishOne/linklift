@@ -1,5 +1,7 @@
 package com.rjnsdev.linklift.app.util
 
+import com.rjnsdev.linklift.engine.model.*
+
 import com.rjnsdev.linklift.app.*
 
 internal const val MERGE_JOB_ID_OFFSET = -1_000_000_000L

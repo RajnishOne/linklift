@@ -44,7 +44,7 @@ import androidx.media3.common.C
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
-import com.rjnsdev.linklift.app.MediaFormat
+import com.rjnsdev.linklift.engine.model.MediaFormat
 import com.rjnsdev.linklift.app.R
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftCard
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextSecondary
