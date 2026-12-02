@@ -1,4 +1,4 @@
-package com.rjnsdev.linklift.app.extractor
+package com.rjnsdev.linklift.engine.instagram
 
 import com.rjnsdev.linklift.engine.model.*
 import com.rjnsdev.linklift.engine.util.*

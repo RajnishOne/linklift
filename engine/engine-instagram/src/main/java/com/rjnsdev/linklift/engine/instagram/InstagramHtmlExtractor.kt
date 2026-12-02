@@ -1,4 +1,4 @@
-package com.rjnsdev.linklift.app.extractor
+package com.rjnsdev.linklift.engine.instagram
 
 import com.rjnsdev.linklift.engine.model.*
 import com.rjnsdev.linklift.engine.util.*
@@ -16,7 +16,7 @@ import java.util.Locale
  * Pure: no network, no Context, so it's unit-testable and portable to the future
  * engine-instagram module. Network fallbacks stay in [InstagramExtractor].
  */
-internal object InstagramHtmlExtractor {
+object InstagramHtmlExtractor {
 
     /** Page title from og:title / twitter:title / <title>, minus site suffixes. */
     fun pageTitle(document: Document): String? = firstNonBlank(
