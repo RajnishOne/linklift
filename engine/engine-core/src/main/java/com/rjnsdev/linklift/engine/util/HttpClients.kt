@@ -1,4 +1,4 @@
-package com.rjnsdev.linklift.app.util
+package com.rjnsdev.linklift.engine.util
 
 import okhttp3.OkHttpClient
 
@@ -7,7 +7,7 @@ import okhttp3.OkHttpClient
  * so callers share this instance and derive variants via [OkHttpClient.newBuilder], which
  * reuses the same pool and dispatcher.
  */
-internal object HttpClients {
+object HttpClients {
     val shared: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .followRedirects(true)

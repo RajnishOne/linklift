@@ -1,6 +1,6 @@
-package com.rjnsdev.linklift.app.util
+package com.rjnsdev.linklift.engine.util
 
-import com.rjnsdev.linklift.app.*
+import com.rjnsdev.linklift.engine.model.*
 
 import android.net.Uri
 import android.util.Patterns
@@ -57,7 +57,7 @@ private fun isHttpOrHttps(url: String): Boolean {
 }
 
 /** Hosts routed through yt-dlp (`generic_media_resolver`) instead of HTML scraping. */
-internal fun isYtDlpSupportedHost(url: String): Boolean {
+fun isYtDlpSupportedHost(url: String): Boolean {
     val host = getUriHost(url).lowercase(Locale.ROOT).removePrefix("www.")
     if (host.isBlank()) return false
     if (host in YT_DLP_EXACT_HOSTS) return true
@@ -66,9 +66,9 @@ internal fun isYtDlpSupportedHost(url: String): Boolean {
     }
 }
 
-internal fun extractFirstUrl(text: String): String? = extractAllUrls(text).firstOrNull()
+fun extractFirstUrl(text: String): String? = extractAllUrls(text).firstOrNull()
 
-internal fun extractAllUrls(text: String): List<String> {
+fun extractAllUrls(text: String): List<String> {
     if (text.isBlank()) return emptyList()
     val pattern = runCatching { Patterns.WEB_URL }.getOrNull() ?: FALLBACK_URL_PATTERN
     val matcher = pattern.matcher(text)
@@ -92,7 +92,7 @@ internal fun extractAllUrls(text: String): List<String> {
     return seen.toList()
 }
 
-internal fun looksLikePlaylistUrl(rawUrl: String): Boolean {
+fun looksLikePlaylistUrl(rawUrl: String): Boolean {
     val host = getUriHost(rawUrl).lowercase(Locale.ROOT).removePrefix("www.")
     val path = getUriPath(rawUrl).lowercase(Locale.ROOT)
     val listParam = getUriQueryParam(rawUrl, "list")
@@ -111,20 +111,20 @@ internal fun looksLikePlaylistUrl(rawUrl: String): Boolean {
     }
 }
 
-internal fun isExplicitPlaylistUrl(rawUrl: String): Boolean {
+fun isExplicitPlaylistUrl(rawUrl: String): Boolean {
     val host = getUriHost(rawUrl).lowercase(Locale.ROOT).removePrefix("www.")
     val path = getUriPath(rawUrl).lowercase(Locale.ROOT)
     return (host.endsWith("youtube.com") || host == "youtu.be") && path.startsWith("/playlist")
 }
 
-internal fun stripPlaylistQuery(rawUrl: String): String {
+fun stripPlaylistQuery(rawUrl: String): String {
     return rawUrl
         .replace(Regex("""([?&])list=[^&]*&?""")) { mr -> if (mr.value.startsWith("?")) "?" else "&" }
         .replace(Regex("""([?&])index=[^&]*&?""")) { mr -> if (mr.value.startsWith("?")) "?" else "&" }
         .trimEnd('?', '&')
 }
 
-internal fun normalizeBatchEntryUrl(rawUrl: String): String {
+fun normalizeBatchEntryUrl(rawUrl: String): String {
     val trimmed = rawUrl.trim()
     if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
         return trimmed
@@ -140,11 +140,11 @@ internal fun normalizeBatchEntryUrl(rawUrl: String): String {
     return "https://www.youtube.com/watch?v=$trimmed"
 }
 
-internal fun shouldRefreshUrlBeforeDownload(url: String): Boolean {
+fun shouldRefreshUrlBeforeDownload(url: String): Boolean {
     return isInstagramUrl(url)
 }
 
-internal fun shouldDownloadWithMergeService(
+fun shouldDownloadWithMergeService(
     format: MediaFormat,
     sourceUrl: String,
     audioPref: AudioFormatPreference = AudioFormatPreference.Any,
@@ -156,24 +156,24 @@ internal fun shouldDownloadWithMergeService(
     return host.contains("youtube.com") || host == "youtu.be" || host.contains("youtu.be")
 }
 
-internal fun isYouTubeUrl(url: String): Boolean {
+fun isYouTubeUrl(url: String): Boolean {
     val host = getUriHost(url).lowercase(Locale.ROOT).removePrefix("www.")
     return host == "youtube.com" || host.endsWith(".youtube.com") ||
            host == "youtube-nocookie.com" || host.endsWith(".youtube-nocookie.com") ||
            host == "youtu.be" || host.endsWith(".youtu.be")
 }
 
-internal fun isInstagramUrl(url: String): Boolean {
+fun isInstagramUrl(url: String): Boolean {
     val host = getUriHost(url).lowercase(Locale.ROOT).removePrefix("www.")
     return host == "instagram.com" || host.endsWith(".instagram.com") ||
            host == "instagr.am" || host.endsWith(".instagr.am")
 }
 
-internal fun isSupportedMediaUrl(url: String): Boolean {
+fun isSupportedMediaUrl(url: String): Boolean {
     return isYouTubeUrl(url) || isInstagramUrl(url)
 }
 
-internal fun extractYouTubeVideoId(url: String): String? {
+fun extractYouTubeVideoId(url: String): String? {
     val host = getUriHost(url).lowercase(Locale.ROOT).removePrefix("www.")
     if (host == "youtu.be" || host.endsWith(".youtu.be")) {
         return getUriPath(url).trimStart('/').takeIf { it.isNotBlank() }
@@ -195,12 +195,12 @@ internal fun extractYouTubeVideoId(url: String): String? {
     return null
 }
 
-internal fun extractYouTubeThumbnailUrl(url: String): String? {
+fun extractYouTubeThumbnailUrl(url: String): String? {
     val id = extractYouTubeVideoId(url) ?: return null
     return "https://i.ytimg.com/vi/$id/hqdefault.jpg"
 }
 
-internal fun buildGoogleVideoChunkUrl(url: String, rangeStart: Long, rangeEnd: Long, requestNumber: Int): String {
+fun buildGoogleVideoChunkUrl(url: String, rangeStart: Long, rangeEnd: Long, requestNumber: Int): String {
     val cleanBase = url
         .replace(Regex("""([?&])range=[^&]*&?""")) { mr -> if (mr.value.startsWith("?")) "?" else "&" }
         .replace(Regex("""([?&])rn=[^&]*&?""")) { mr -> if (mr.value.startsWith("?")) "?" else "&" }
@@ -209,7 +209,7 @@ internal fun buildGoogleVideoChunkUrl(url: String, rangeStart: Long, rangeEnd: L
     return "$cleanBase${delimiter}range=$rangeStart-$rangeEnd&rn=$requestNumber"
 }
 
-internal fun isYouTubeAuthRequired(isYt: Boolean, hasCookies: Boolean, errMsg: String): Boolean {
+fun isYouTubeAuthRequired(isYt: Boolean, hasCookies: Boolean, errMsg: String): Boolean {
     if (!isYt) return false
     if (!hasCookies) {
         return errMsg.contains("bot", ignoreCase = true) ||
@@ -225,7 +225,7 @@ internal fun isYouTubeAuthRequired(isYt: Boolean, hasCookies: Boolean, errMsg: S
         (errMsg.contains("cookie", ignoreCase = true) && errMsg.contains("expired", ignoreCase = true))
 }
 
-internal fun fallbackMimeType(url: String, kind: MediaKind): String {
+fun fallbackMimeType(url: String, kind: MediaKind): String {
     val extension = android.webkit.MimeTypeMap.getFileExtensionFromUrl(url)
         ?.lowercase(Locale.ROOT)
         .orEmpty()
@@ -242,19 +242,19 @@ internal fun fallbackMimeType(url: String, kind: MediaKind): String {
     }
 }
 
-internal const val INSTAGRAM_WEB_APP_ID = "936619743392459"
+const val INSTAGRAM_WEB_APP_ID = "936619743392459"
 
-internal fun shortenUrlForDisplay(url: String): String {
+fun shortenUrlForDisplay(url: String): String {
     val cleaned = url.removePrefix("https://").removePrefix("http://").removePrefix("www.")
     return if (cleaned.length > 80) cleaned.take(77) + "..." else cleaned
 }
 
-internal fun normalizedHost(url: String): String {
+fun normalizedHost(url: String): String {
     val host = Uri.parse(url).host.orEmpty().lowercase(Locale.ROOT).removePrefix("www.")
     return if (host.contains("youtube") || host == "youtu.be") "Video Link" else host
 }
 
-internal fun platformLabel(host: String): String {
+fun platformLabel(host: String): String {
     return when {
         host.contains("youtube") || host == "youtu.be" || host == "Video Link" -> "Video Link"
         host.contains("instagram") || host == "instagr.am" -> "Instagram"
@@ -274,7 +274,7 @@ internal fun platformLabel(host: String): String {
     }
 }
 
-internal fun platformLabelFromResolver(platform: String?): String {
+fun platformLabelFromResolver(platform: String?): String {
     val normalized = platform.orEmpty().trim()
     if (normalized.isBlank()) return "Link"
     return when {
@@ -286,7 +286,7 @@ internal fun platformLabelFromResolver(platform: String?): String {
     }
 }
 
-internal fun sanitizedPageTitle(title: String?): String? {
+fun sanitizedPageTitle(title: String?): String? {
     val cleaned = title
         ?.trim()
         ?.replace(Regex("""\s+[|\-–]\s+(Instagram|Reddit|Pinterest)$""", RegexOption.IGNORE_CASE), "")
@@ -294,7 +294,7 @@ internal fun sanitizedPageTitle(title: String?): String? {
     return cleaned?.takeIf { it.isNotBlank() }
 }
 
-internal fun normalizeCandidateUrl(pageUrl: String, rawMediaUrl: String): String {
+fun normalizeCandidateUrl(pageUrl: String, rawMediaUrl: String): String {
     var cleaned = rawMediaUrl
         .trim()
         .trim('"', '\'')

@@ -1,5 +1,8 @@
 package com.rjnsdev.linklift.app
 
+import com.rjnsdev.linklift.engine.model.*
+import com.rjnsdev.linklift.engine.util.*
+
 import com.rjnsdev.linklift.app.util.FileConflictResolver
 import com.rjnsdev.linklift.app.util.FileConflictResolution
 
@@ -36,10 +39,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import com.rjnsdev.linklift.app.util.DownloadPublisher
-import com.rjnsdev.linklift.app.util.HttpClients
+import com.rjnsdev.linklift.engine.util.HttpClients
 import com.rjnsdev.linklift.app.util.formatBytes
-import com.rjnsdev.linklift.app.util.MediaRequestHeaders
-import com.rjnsdev.linklift.app.util.executeCancellable
+import com.rjnsdev.linklift.engine.util.MediaRequestHeaders
+import com.rjnsdev.linklift.engine.util.executeCancellable
 import okhttp3.Request
 import okhttp3.Response
 import java.io.File
@@ -55,10 +58,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.min
-import com.rjnsdev.linklift.app.util.buildGoogleVideoChunkUrl
+import com.rjnsdev.linklift.engine.util.buildGoogleVideoChunkUrl
 import com.rjnsdev.linklift.app.util.deleteDownloadedPhysicalFile
 import com.rjnsdev.linklift.app.util.findExistingMediaFile
-import com.rjnsdev.linklift.app.util.isYouTubeUrl
+import com.rjnsdev.linklift.engine.util.isYouTubeUrl
 import com.rjnsdev.linklift.app.util.mergeJobToDownloadId
 
 class MergeDownloadService : Service() {

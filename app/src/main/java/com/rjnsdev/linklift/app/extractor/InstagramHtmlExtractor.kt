@@ -1,8 +1,11 @@
 package com.rjnsdev.linklift.app.extractor
 
+import com.rjnsdev.linklift.engine.model.*
+import com.rjnsdev.linklift.engine.util.*
+
 import android.net.Uri
-import com.rjnsdev.linklift.app.MediaKind
-import com.rjnsdev.linklift.app.util.fallbackMimeType
+import com.rjnsdev.linklift.engine.model.MediaKind
+import com.rjnsdev.linklift.engine.util.fallbackMimeType
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import java.net.URI

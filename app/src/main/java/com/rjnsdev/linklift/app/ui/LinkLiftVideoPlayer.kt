@@ -2,6 +2,9 @@
 
 package com.rjnsdev.linklift.app.ui
 
+import com.rjnsdev.linklift.engine.model.*
+import com.rjnsdev.linklift.engine.util.*
+
 import com.rjnsdev.linklift.app.*
 
 import android.app.Activity
@@ -107,8 +110,8 @@ import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
-import com.rjnsdev.linklift.app.util.HttpClients
-import com.rjnsdev.linklift.app.util.MediaRequestHeaders
+import com.rjnsdev.linklift.engine.util.HttpClients
+import com.rjnsdev.linklift.engine.util.MediaRequestHeaders
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource

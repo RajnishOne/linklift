@@ -1,10 +1,13 @@
 package com.rjnsdev.linklift.app
 
+import com.rjnsdev.linklift.engine.model.*
+import com.rjnsdev.linklift.engine.util.*
+
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import com.rjnsdev.linklift.app.util.chooseFormatForPreset
-import com.rjnsdev.linklift.app.util.shouldDownloadWithMergeService
+import com.rjnsdev.linklift.engine.util.chooseFormatForPreset
+import com.rjnsdev.linklift.engine.util.shouldDownloadWithMergeService
 
 class FormatPreferenceTest {
 

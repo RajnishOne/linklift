@@ -1,6 +1,6 @@
-package com.rjnsdev.linklift.app.util
+package com.rjnsdev.linklift.engine.util
 
-import com.rjnsdev.linklift.app.*
+import com.rjnsdev.linklift.engine.model.*
 
 import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
@@ -8,7 +8,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-internal fun selectedPreviewItem(
+fun selectedPreviewItem(
     preview: MediaPreview,
     index: Int,
 ): PreviewMediaItem {
@@ -27,7 +27,7 @@ internal fun selectedPreviewItem(
     }
 }
 
-internal fun multiItemFileName(
+fun multiItemFileName(
     originalFileName: String,
     index: Int,
 ): String {
@@ -39,7 +39,7 @@ internal fun multiItemFileName(
     }
 }
 
-internal fun buildSafeFileName(
+fun buildSafeFileName(
     title: String?,
     ext: String?,
     fallbackUrl: String? = null,
@@ -90,7 +90,7 @@ internal fun buildSafeFileName(
     return "linklift_${timestamp}.$cleanExt"
 }
 
-internal fun chooseAudioFormat(
+fun chooseAudioFormat(
     audioFormats: List<MediaFormat>,
     audioPref: AudioFormatPreference = AudioFormatPreference.Any,
 ): MediaFormat? {
@@ -115,7 +115,7 @@ internal fun chooseAudioFormat(
     return pool.maxByOrNull { (it.abr ?: 0) * 1000L + (it.tbr ?: 0) } ?: pool.first()
 }
 
-internal fun chooseFormatForPreset(
+fun chooseFormatForPreset(
     formats: List<MediaFormat>,
     preset: QualityPreset,
     videoPref: VideoFormatPreference = VideoFormatPreference.Any,
@@ -204,13 +204,13 @@ internal fun chooseFormatForPreset(
 }
 
 /** Container/extension/MIME the merge service will produce for a chosen format. */
-internal data class PlannedOutput(val ext: String, val mimeType: String, val isMp3: Boolean)
+data class PlannedOutput(val ext: String, val mimeType: String, val isMp3: Boolean)
 
 /**
  * Single source of truth for the merge service's output type (#64). Used both when enqueueing
  * and when the batch loop predicts the output name for its Skip check, so the two can't drift.
  */
-internal fun planMergeOutput(format: MediaFormat, audioPref: AudioFormatPreference): PlannedOutput {
+fun planMergeOutput(format: MediaFormat, audioPref: AudioFormatPreference): PlannedOutput {
     if (format.isAudioOnly) {
         val mp3 = format.ext.equals("mp3", ignoreCase = true) || audioPref == AudioFormatPreference.Mp3
         return if (mp3) {
@@ -227,7 +227,7 @@ internal fun planMergeOutput(format: MediaFormat, audioPref: AudioFormatPreferen
 }
 
 /** Output file name the merge service will use for [item] in [format]. */
-internal fun mergeOutputFileName(item: PreviewMediaItem, planned: PlannedOutput): String =
+fun mergeOutputFileName(item: PreviewMediaItem, planned: PlannedOutput): String =
     buildSafeFileName(
         title = item.title.ifBlank { item.fileName.substringBeforeLast('.', item.fileName) },
         ext = planned.ext,

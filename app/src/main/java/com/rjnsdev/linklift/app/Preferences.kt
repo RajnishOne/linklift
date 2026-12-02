@@ -6,8 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 
-const val linkLiftUserAgent =
-    "Mozilla/5.0 (Linux; Android 15; LinkLift) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+const val linkLiftUserAgent = com.rjnsdev.linklift.engine.util.DEFAULT_USER_AGENT
 
 internal val Context.linkLiftDataStore by preferencesDataStore(name = "linklift_preferences")
 

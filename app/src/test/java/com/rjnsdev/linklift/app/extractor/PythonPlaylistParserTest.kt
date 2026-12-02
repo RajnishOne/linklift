@@ -1,7 +1,9 @@
 package com.rjnsdev.linklift.app.extractor
 
+import com.rjnsdev.linklift.engine.model.*
+
 import com.rjnsdev.linklift.app.BATCH_AUTO_SELECT_LIMIT
-import com.rjnsdev.linklift.app.BatchSource
+import com.rjnsdev.linklift.engine.model.BatchSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

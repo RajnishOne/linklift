@@ -1,7 +1,10 @@
 package com.rjnsdev.linklift.app.util
 
-import com.rjnsdev.linklift.app.MediaFormat
-import com.rjnsdev.linklift.app.MediaKind
+import com.rjnsdev.linklift.engine.model.*
+import com.rjnsdev.linklift.engine.util.*
+
+import com.rjnsdev.linklift.engine.model.MediaFormat
+import com.rjnsdev.linklift.engine.model.MediaKind
 import com.rjnsdev.linklift.app.MergeDownloadService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -1,5 +1,7 @@
 package com.rjnsdev.linklift.app.ui
 
+import com.rjnsdev.linklift.engine.model.*
+
 import com.rjnsdev.linklift.app.*
 
 import androidx.compose.foundation.BorderStroke

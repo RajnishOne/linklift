@@ -1,8 +1,10 @@
 package com.rjnsdev.linklift.app.util
 
+import com.rjnsdev.linklift.engine.model.*
+
 import android.content.Context
 import android.net.Uri
-import com.rjnsdev.linklift.app.FileConflictBehavior
+import com.rjnsdev.linklift.engine.model.FileConflictBehavior
 import com.rjnsdev.linklift.app.MergeDownloadService
 
 sealed interface FileConflictResolution {

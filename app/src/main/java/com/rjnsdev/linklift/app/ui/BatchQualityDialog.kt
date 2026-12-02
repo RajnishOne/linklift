@@ -1,5 +1,7 @@
 package com.rjnsdev.linklift.app.ui
 
+import com.rjnsdev.linklift.engine.model.*
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.rjnsdev.linklift.app.QualityPreset
+import com.rjnsdev.linklift.engine.model.QualityPreset
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftCard
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftSurface
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextSecondary

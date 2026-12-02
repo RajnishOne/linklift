@@ -1,5 +1,8 @@
 package com.rjnsdev.linklift.app.ui
 
+import com.rjnsdev.linklift.engine.model.*
+import com.rjnsdev.linklift.engine.util.*
+
 import com.rjnsdev.linklift.app.*
 
 import android.net.Uri
@@ -95,7 +98,7 @@ import com.rjnsdev.linklift.app.util.copyTextToClipboard
 import com.rjnsdev.linklift.app.util.downloadStateLabel
 import com.rjnsdev.linklift.app.util.formatBytes
 import com.rjnsdev.linklift.app.util.isDownloadedMediaAvailable
-import com.rjnsdev.linklift.app.util.isYouTubeUrl
+import com.rjnsdev.linklift.engine.util.isYouTubeUrl
 import com.rjnsdev.linklift.app.util.openDownloadedFile
 import com.rjnsdev.linklift.app.util.resolvableDownloadedUri
 import com.rjnsdev.linklift.app.util.shareDownloadedFile

@@ -1,5 +1,8 @@
 package com.rjnsdev.linklift.app.ui
 
+import com.rjnsdev.linklift.engine.model.*
+import com.rjnsdev.linklift.engine.util.*
+
 import com.rjnsdev.linklift.app.*
 
 import androidx.compose.foundation.background
@@ -84,10 +87,10 @@ import com.rjnsdev.linklift.app.ui.theme.LinkLiftAccentBright
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftCard
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextSecondary
 import java.util.Locale
-import com.rjnsdev.linklift.app.util.extractYouTubeThumbnailUrl
+import com.rjnsdev.linklift.engine.util.extractYouTubeThumbnailUrl
 import com.rjnsdev.linklift.app.util.formatBytes
 import com.rjnsdev.linklift.app.util.formatDuration
-import com.rjnsdev.linklift.app.util.selectedPreviewItem
+import com.rjnsdev.linklift.engine.util.selectedPreviewItem
 
 @Composable
 internal fun PreviewScreen(

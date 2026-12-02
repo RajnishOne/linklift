@@ -1,5 +1,8 @@
 package com.rjnsdev.linklift.app
 
+import com.rjnsdev.linklift.engine.model.*
+import com.rjnsdev.linklift.engine.util.*
+
 
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,8 +21,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.util.concurrent.TimeUnit
-import com.rjnsdev.linklift.app.util.chooseFormatForPreset
-import com.rjnsdev.linklift.app.util.shouldDownloadWithMergeService
+import com.rjnsdev.linklift.engine.util.chooseFormatForPreset
+import com.rjnsdev.linklift.engine.util.shouldDownloadWithMergeService
 
 @RunWith(AndroidJUnit4::class)
 class Issue9Mp3GenerationTest {

@@ -1,4 +1,4 @@
-package com.rjnsdev.linklift.app.util
+package com.rjnsdev.linklift.engine.util
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +25,7 @@ private val resolutionWorkers = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  * Runs [block] and waits at most [timeoutMs] for it (#80). Cancelling the caller stops waiting
  * at once. Throws [ResolutionTimeoutException] on timeout; other exceptions propagate unchanged.
  */
-internal suspend fun <T> withResolutionDeadline(timeoutMs: Long, block: suspend () -> T): T {
+suspend fun <T> withResolutionDeadline(timeoutMs: Long, block: suspend () -> T): T {
     val work = resolutionWorkers.async { block() }
     try {
         return withTimeout(timeoutMs) { work.await() }
@@ -39,4 +39,4 @@ internal suspend fun <T> withResolutionDeadline(timeoutMs: Long, block: suspend 
 }
 
 /** Overall budget for analysing one link: covers yt-dlp's client fallbacks and retries. */
-internal const val RESOLUTION_TIMEOUT_MS = 90_000L
+const val RESOLUTION_TIMEOUT_MS = 90_000L

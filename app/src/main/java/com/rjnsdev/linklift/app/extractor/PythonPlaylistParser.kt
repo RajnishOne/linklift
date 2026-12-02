@@ -1,10 +1,13 @@
 package com.rjnsdev.linklift.app.extractor
 
-import com.rjnsdev.linklift.app.BatchSource
-import com.rjnsdev.linklift.app.LinkBatch
-import com.rjnsdev.linklift.app.LinkBatchEntry
-import com.rjnsdev.linklift.app.util.normalizeBatchEntryUrl
-import com.rjnsdev.linklift.app.util.shortenUrlForDisplay
+import com.rjnsdev.linklift.engine.model.*
+import com.rjnsdev.linklift.engine.util.*
+
+import com.rjnsdev.linklift.engine.model.BatchSource
+import com.rjnsdev.linklift.engine.model.LinkBatch
+import com.rjnsdev.linklift.engine.model.LinkBatchEntry
+import com.rjnsdev.linklift.engine.util.normalizeBatchEntryUrl
+import com.rjnsdev.linklift.engine.util.shortenUrlForDisplay
 import org.json.JSONObject
 import java.net.URI
 import java.util.Locale

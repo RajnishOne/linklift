@@ -1,6 +1,8 @@
 package com.rjnsdev.linklift.app.util
 
-import com.rjnsdev.linklift.app.FileConflictBehavior
+import com.rjnsdev.linklift.engine.model.*
+
+import com.rjnsdev.linklift.engine.model.FileConflictBehavior
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

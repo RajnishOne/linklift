@@ -2,9 +2,11 @@
 
 package com.rjnsdev.linklift.app.ui
 
+import com.rjnsdev.linklift.engine.model.*
+
 import androidx.media3.common.TrackGroup
 import androidx.media3.ui.AspectRatioFrameLayout
-import com.rjnsdev.linklift.app.MediaFormat
+import com.rjnsdev.linklift.engine.model.MediaFormat
 
 data class ResizeModeOption(
     val mode: Int,
