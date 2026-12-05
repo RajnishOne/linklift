@@ -149,10 +149,13 @@ git push origin v<versionName>
 ### What Happens Next (Automated via GitHub Actions):
 1. Pushing the `v*` tag triggers [`.github/workflows/release.yml`](file:///Volumes/SSD/StudioProjects/LinkLift/.github/workflows/release.yml).
 2. The workflow:
+   - Fails early if the tag (minus `v`) does not equal `versionName` in `app/build.gradle.kts`.
    - Sets up JDK 21 and Python 3.13.
    - Signs the APK with repository release secrets (if configured).
-   - Reads the latest changelog from `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
-   - Generates a GitHub Release tagged `v<versionName>` with attached signed APKs.
+   - Uses the `CHANGELOG.md` section for this version if one exists, otherwise `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, plus GitHub's auto-generated notes.
+   - Creates (or updates) the GitHub Release tagged `v<versionName>` with the signed APK attached.
+
+To re-run the release for an existing tag, start the **Release** workflow manually (Actions → Release → Run workflow) and enter the tag, e.g. `v2.29`.
 
 ---
 
