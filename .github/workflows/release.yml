@@ -1,51 +1,103 @@
-name: Release Build
+name: Release
 
+# One tag push (vX.Y.Z) = one release run.
+# workflow_dispatch is only for re-running the release of an EXISTING tag.
 on:
   push:
     tags:
-      - '*'
+      - 'v*'
   workflow_dispatch:
     inputs:
-      tag_name:
-        description: 'Tag name (e.g. v2.10)'
-        required: true
-        default: 'v2.10'
+      tag:
+        description: 'Existing tag to re-release (e.g. v2.29). Leave empty to use the ref the run was started on.'
+        required: false
+        default: ''
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   build-and-release:
-    name: Build Signed APK & Create GitHub Release
+    name: Build signed APK & publish GitHub Release
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
+      - name: Resolve tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="$INPUT_TAG"
+          if [ -z "$TAG" ]; then
+            if [ "$REF_TYPE" != "tag" ]; then
+              echo "::error::No tag given. Pass the 'tag' input or start the run on a tag ref."
+              exit 1
+            fi
+            TAG="$REF_NAME"
+          fi
+          if [[ ! "$TAG" =~ ^v ]]; then
+            echo "::error::Tag '$TAG' must start with 'v' (format vX.Y.Z)."
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
           fetch-depth: 0
           submodules: true
 
+      - name: Check tag matches app version
+        id: version
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          VERSION_NAME=$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n1)
+          VERSION_CODE=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' app/build.gradle.kts | head -n1)
+          if [ -z "$VERSION_NAME" ] || [ -z "$VERSION_CODE" ]; then
+            echo "::error::Could not read versionName/versionCode from app/build.gradle.kts."
+            exit 1
+          fi
+          VERSION_NAME="${VERSION_NAME%%+*}"
+          if [ "${TAG#v}" != "$VERSION_NAME" ]; then
+            echo "::error::Tag '$TAG' does not match versionName '$VERSION_NAME' in app/build.gradle.kts. Expected tag 'v$VERSION_NAME'."
+            exit 1
+          fi
+          echo "Tag $TAG matches versionName $VERSION_NAME (versionCode $VERSION_CODE)."
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+
       - name: Set up Java JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '21'
           cache: 'gradle'
 
       - name: Set up Python 3.13 (for Chaquopy build requirements)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.13'
 
-      - name: Decode Release Keystore & Configure Signing
-        if: env.KEYSTORE_BASE64 != ''
+      - name: Decode release keystore & configure signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::KEYSTORE_BASE64 is not set; the release APK will be unsigned."
+            exit 0
+          fi
           mkdir -p keystore
           echo "$KEYSTORE_BASE64" | base64 --decode > keystore/upload-keystore.jks
           cat <<EOF > key.properties
@@ -58,65 +110,65 @@ jobs:
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x gradlew
 
-      - name: Run Unit Tests
+      - name: Run unit tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
-      - name: Build Release APK
+      - name: Build release APK
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Extract Release Notes from Fastlane Changelog
-        id: changelog
+      - name: Prepare release notes
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
         run: |
-          if [ "${{ github.ref_type }}" = "tag" ]; then
-            TAG_NAME="${{ github.ref_name }}"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          SECTION=""
+          # Prefer a CHANGELOG.md section for this version, e.g. "## [2.29]" or "## v2.29".
+          if [ -f CHANGELOG.md ]; then
+            SECTION=$(awk -v v="$VERSION_NAME" '
+              /^## / {
+                if (found) exit
+                h = $0
+                gsub(/[][]/, "", h)
+                n = split(h, parts, /[[:space:]]+/)
+                for (i = 2; i <= n; i++) if (parts[i] == v || parts[i] == "v" v) { found = 1; next }
+              }
+              found { print }
+            ' CHANGELOG.md)
+          fi
+          # Otherwise use the Fastlane changelog for this versionCode (also used by F-Droid).
+          if [ -z "$(echo "$SECTION" | tr -d '[:space:]')" ]; then
+            FASTLANE="fastlane/metadata/android/en-US/changelogs/${VERSION_CODE}.txt"
+            if [ -f "$FASTLANE" ]; then
+              echo "Using $FASTLANE"
+              SECTION=$(cat "$FASTLANE")
+            fi
           else
-            TAG_NAME="${{ github.event.inputs.tag_name }}"
+            echo "Using CHANGELOG.md section for $VERSION_NAME"
           fi
+          {
+            echo "## LinkLift $TAG"
+            echo
+            if [ -n "$SECTION" ]; then
+              echo "### 📝 What's New"
+              echo "$SECTION"
+              echo
+            fi
+            echo "---"
+            echo "*Built and signed automatically by GitHub Actions.*"
+          } > "$NOTES_FILE"
+          cat "$NOTES_FILE"
 
-          if [ -z "$TAG_NAME" ] || [ "$TAG_NAME" = "main" ]; then
-            TAG_NAME="${{ github.event.inputs.tag_name }}"
-          fi
-
-          if [ -z "$TAG_NAME" ]; then
-            TAG_NAME="v2.10"
-          fi
-
-          # Ensure tag format starts with 'v' (e.g. 2.7 -> v2.7)
-          if [[ ! "$TAG_NAME" =~ ^v ]]; then
-            TAG_NAME="v$TAG_NAME"
-          fi
-
-          echo "tag_name=$TAG_NAME" >> $GITHUB_OUTPUT
-
-          # Find latest fastlane changelog file
-          LATEST_CHANGELOG=$(ls -v fastlane/metadata/android/en-US/changelogs/*.txt 2>/dev/null | tail -n 1)
-          if [ -f "$LATEST_CHANGELOG" ]; then
-            echo "Found changelog: $LATEST_CHANGELOG"
-            echo "CHANGELOG<<EOF" >> $GITHUB_OUTPUT
-            cat "$LATEST_CHANGELOG" >> $GITHUB_OUTPUT
-            echo "EOF" >> $GITHUB_OUTPUT
-          else
-            echo "CHANGELOG<<EOF" >> $GITHUB_OUTPUT
-            echo "Release $TAG_NAME" >> $GITHUB_OUTPUT
-            echo "EOF" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Create GitHub Release and Upload APK
+      - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.changelog.outputs.tag_name }}
-          name: LinkLift ${{ steps.changelog.outputs.tag_name }}
-          body: |
-            ## LinkLift ${{ steps.changelog.outputs.tag_name }}
-            
-            ### 📝 What's New
-            ${{ steps.changelog.outputs.CHANGELOG }}
-            
-            ---
-            *Built and signed automatically by GitHub Actions.*
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: LinkLift ${{ steps.tag.outputs.tag }}
+          body_path: ${{ runner.temp }}/release-notes.md
+          generate_release_notes: true
           files: |
             app/build/outputs/apk/release/app-release.apk
+          fail_on_unmatched_files: true
           draft: false
           prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
