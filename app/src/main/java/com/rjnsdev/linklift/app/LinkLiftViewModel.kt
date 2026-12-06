@@ -936,65 +936,68 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
+        // Captured on the click; enqueueMergeJob resets targetSubfolder after the first item.
         val state = uiState.value
         val currentTarget = state.targetSubfolder.takeIf { it.isNotBlank() } ?: state.settings.downloadSubfolder
-        val downloadLoc = defaultDownloadLocation(currentTarget)
-        val selectedIndices = state.selectedItemIndices
-            .filter { it in preview.items.indices }
-            .toSortedSet()
-        val indices = if (selectedIndices.isEmpty()) preview.items.indices.toList() else selectedIndices.toList()
-
-        data class StandardQueue(val item: PreviewMediaItem, val format: MediaFormat?)
-        data class MergeQueue(val item: PreviewMediaItem, val format: MediaFormat)
-
-        val standard = mutableListOf<StandardQueue>()
-        val merges = mutableListOf<MergeQueue>()
-        indices.forEach { idx ->
-            val item = preview.items.getOrNull(idx) ?: return@forEach
-            val formatId = state.selectedFormatIdsByItem[idx]
-            val format = item.formats.firstOrNull { it.formatId == formatId }
-            val useMerge = format != null && shouldDownloadWithMergeService(
-                format = format,
-                sourceUrl = preview.sourceUrl,
-                audioPref = state.settings.preferredAudioFormat,
-            )
-            if (useMerge) {
-                merges += MergeQueue(item, format)
-            } else {
-                standard += StandardQueue(
-                    item = resolveItemForDownload(item, formatId),
-                    format = format,
-                )
-            }
-        }
-
-        if (standard.isEmpty() && merges.isEmpty()) {
-            _uiState.update { it.copy(message = "Select at least one item to download.") }
-            return
-        }
-
-        merges.forEach { (item, format) ->
-            enqueueMergeJob(
-                sourceUrl = preview.sourceUrl,
-                item = item,
-                format = format,
-                subfolder = currentTarget,
-            )
-        }
-
-        if (standard.isEmpty()) {
-            _uiState.update {
-                it.copy(
-                    currentScreen = AppScreen.Downloads,
-                    message = "Merging ${merges.size} item${if (merges.size == 1) "" else "s"} • saving to $downloadLoc",
-                    targetSubfolder = it.settings.downloadSubfolder,
-                    isFromShare = false,
-                )
-            }
-            return
-        }
-
+        // Conflict resolution queries MediaStore (up to 1000 queries per file for Rename), so the
+        // whole fan-out runs on IO, as queueDownload() does (#45).
         viewModelScope.launch(Dispatchers.IO) {
+            val downloadLoc = defaultDownloadLocation(currentTarget)
+            val selectedIndices = state.selectedItemIndices
+                .filter { it in preview.items.indices }
+                .toSortedSet()
+            val indices = if (selectedIndices.isEmpty()) preview.items.indices.toList() else selectedIndices.toList()
+
+            data class StandardQueue(val item: PreviewMediaItem, val format: MediaFormat?)
+            data class MergeQueue(val item: PreviewMediaItem, val format: MediaFormat)
+
+            val standard = mutableListOf<StandardQueue>()
+            val merges = mutableListOf<MergeQueue>()
+            indices.forEach { idx ->
+                val item = preview.items.getOrNull(idx) ?: return@forEach
+                val formatId = state.selectedFormatIdsByItem[idx]
+                val format = item.formats.firstOrNull { it.formatId == formatId }
+                val useMerge = format != null && shouldDownloadWithMergeService(
+                    format = format,
+                    sourceUrl = preview.sourceUrl,
+                    audioPref = state.settings.preferredAudioFormat,
+                )
+                if (useMerge) {
+                    merges += MergeQueue(item, format)
+                } else {
+                    standard += StandardQueue(
+                        item = resolveItemForDownload(item, formatId),
+                        format = format,
+                    )
+                }
+            }
+
+            if (standard.isEmpty() && merges.isEmpty()) {
+                _uiState.update { it.copy(message = "Select at least one item to download.") }
+                return@launch
+            }
+
+            merges.forEach { (item, format) ->
+                enqueueMergeJob(
+                    sourceUrl = preview.sourceUrl,
+                    item = item,
+                    format = format,
+                    subfolder = currentTarget,
+                )
+            }
+
+            if (standard.isEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        currentScreen = AppScreen.Downloads,
+                        message = "Merging ${merges.size} item${if (merges.size == 1) "" else "s"} • saving to $downloadLoc",
+                        targetSubfolder = it.settings.downloadSubfolder,
+                        isFromShare = false,
+                    )
+                }
+                return@launch
+            }
+
             runCatching {
                 enqueuePreviewItems(
                     manager = manager,
