@@ -221,7 +221,19 @@ class MergeDownloadService : Service() {
         serviceScope.launch { observeJobsForSummary() }
     }
 
+    /**
+     * The latest start id delivered to [onStartCommand]. Retry cancels the old job and enqueues a
+     * new one; the cancel coroutine's unconditional stopSelf() could land after the new
+     * startForegroundService() but before its startForeground(), and Android then crashed the app
+     * with ForegroundServiceDidNotStartInTimeException. Stops now run on the main thread with
+     * stopSelfResult(lastStartId), which the system refuses while a newer start is pending.
+     */
+    @Volatile
+    private var lastStartId = 0
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         when (intent?.action) {
             ACTION_START_MERGE -> handleStart(intent)
             ACTION_CANCEL_MERGE -> handleCancel(intent.getStringExtra(EXTRA_JOB_ID))
@@ -805,7 +817,9 @@ class MergeDownloadService : Service() {
             customDispatcher()
             return
         }
-        stopSelf()
+        // Serialised with onStartCommand on the main thread, so a stop can't land between a
+        // start being delivered and its startForeground().
+        mainHandler.post { stopSelfResult(lastStartId) }
     }
 
     /**
