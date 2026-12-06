@@ -116,6 +116,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
     private val navigator = ScreenNavigator()
     private val downloadPollWakeup = Channel<Unit>(Channel.CONFLATED)
+    private val completedUriCache = java.util.concurrent.ConcurrentHashMap<Long, String>()
+
+    /** Completed once the legacy DataStore download keys are migrated into SQLite (#55). */
+    private val downloadStoreReady = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    /** False while no activity is started; polling pauses until [onAppForeground] (#55). */
+    @Volatile
+    private var appInForeground = true
 
     init {
         observePreferences()
@@ -129,8 +137,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { downloadStore.migrateFromDataStoreIfNeeded(appContext.linkLiftDataStore) }
+            downloadStoreReady.complete(Unit)
             runCatching { refreshDownloads() }
             while (isActive) {
+                if (!appInForeground) {
+                    downloadPollWakeup.receive()
+                    continue
+                }
                 val hasActive = hasActiveDownloads()
                 val isDownloadsVisible = _uiState.value.currentScreen == AppScreen.Downloads
 
@@ -151,6 +164,19 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
     private fun hasActiveDownloads(): Boolean {
         return hasActiveDownloads(_uiState.value.downloads, MergeJobStore.snapshot())
+    }
+
+    /** Called from the activity's onStart: resume polling and refresh right away (#55). */
+    fun onAppForeground() {
+        appInForeground = true
+        downloadPollWakeup.trySend(Unit)
+        // reconcileActiveJobs runs inside refreshDownloads, so it must also run on resume (#17).
+        viewModelScope.launch(Dispatchers.IO) { runCatching { refreshDownloads() } }
+    }
+
+    /** Called from the activity's onStop: stop polling while nothing is visible (#55). */
+    fun onAppBackground() {
+        appInForeground = false
     }
 
     private fun observeMergeJobs() {
@@ -1739,11 +1765,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             is DownloadId.System -> {
                 runCatching { downloadManager?.remove(downloadId.id) }
                 downloadStore.remove(downloadId.id)
-                appContext.linkLiftDataStore.edit { prefs ->
-                    val currentIds = prefs[PreferenceKeys.downloadIds]?.toMutableSet() ?: mutableSetOf()
-                    currentIds.remove(downloadId.id.toString())
-                    prefs[PreferenceKeys.downloadIds] = currentIds
-                }
+                completedUriCache.remove(downloadId.id)
             }
         }
     }
@@ -2007,11 +2029,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
                 downloadStore.remove(systemIds)
-                appContext.linkLiftDataStore.edit { prefs ->
-                    val currentIds = prefs[PreferenceKeys.downloadIds]?.toMutableSet() ?: mutableSetOf()
-                    currentIds.removeAll(systemIds.map(Long::toString).toSet())
-                    prefs[PreferenceKeys.downloadIds] = currentIds
-                }
+                systemIds.forEach { completedUriCache.remove(it) }
             }
             if (mergeJobIds.isNotEmpty()) {
                 val snapshot = MergeJobStore.snapshot()
@@ -2476,6 +2494,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     }
 
     private suspend fun refreshDownloads() {
+        downloadStoreReady.await()
         MergeJobStore.reconcileActiveJobs(appContext)
         val manager = downloadManager ?: run {
             _uiState.update { current ->
@@ -2490,9 +2509,11 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             }
             return
         }
-        val ids = readTrackedIds()
-        val sourceUrls = readTrackedSourceUrls()
-        val subfolders = readTrackedSubfolders()
+        // One query for everything tracked; the legacy DataStore keys were migrated at startup (#55).
+        val records = downloadStore.getAllRecords()
+        val ids = records.map { it.id }
+        val sourceUrls = records.filter { it.sourceUrl.isNotBlank() }.associate { it.id to it.sourceUrl }
+        val subfolders = records.mapNotNull { r -> r.subfolder?.takeIf { it.isNotBlank() }?.let { r.id to it } }.toMap()
         val systemDownloads = if (ids.isEmpty()) {
             emptyList()
         } else {
@@ -2526,52 +2547,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private suspend fun readTrackedIds(): Set<Long> {
-        val dbIds = downloadStore.getAllIds()
-        val dsIds = appContext.linkLiftDataStore.data
-            .catch { emit(emptyPreferences()) }
-            .map { prefs -> prefs[PreferenceKeys.downloadIds].orEmpty() }
-            .map { ids -> ids.mapNotNull { it.toString().toLongOrNull() }.toSet() }
-            .first()
-        return dbIds + dsIds
-    }
-
-    private suspend fun readTrackedSourceUrls(): Map<Long, String> {
-        val dbUrls = downloadStore.getAllSourceUrls()
-        if (dbUrls.isNotEmpty()) return dbUrls
-        return appContext.linkLiftDataStore.data
-            .catch { emit(emptyPreferences()) }
-            .map { prefs -> parseDownloadSourceMap(prefs[PreferenceKeys.downloadSourceUrls]) }
-            .first()
-    }
-
-    private suspend fun readTrackedSubfolders(): Map<Long, String> {
-        val dbSubs = downloadStore.getAllSubfolders()
-        val dsSubs = appContext.linkLiftDataStore.data
-            .catch { emit(emptyPreferences()) }
-            .map { prefs -> parseDownloadSourceMap(prefs[PreferenceKeys.downloadSubfolders]) }
-            .first()
-        return dsSubs + dbSubs
-    }
-
-    private fun parseDownloadSourceMap(raw: String?): MutableMap<Long, String> {
-        if (raw.isNullOrBlank()) return mutableMapOf()
-
-        return runCatching {
-            val json = JSONObject(raw)
-            buildMap {
-                val keys = json.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    key.toLongOrNull()?.let { id ->
-                        json.optString(key).takeIf(String::isNotBlank)?.let { url ->
-                            put(id, url)
-                        }
-                    }
-                }
-            }.toMutableMap()
-        }.getOrElse { mutableMapOf() }
-    }
+    private suspend fun readTrackedSubfolders(): Map<Long, String> = downloadStore.getAllSubfolders()
 
     private fun Cursor.toDownloadEntry(
         sourceUrl: String?,
@@ -2601,8 +2577,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
 
         val localUri = if (state == DownloadState.Completed && manager != null) {
-            runCatching { manager.getUriForDownloadedFile(id)?.toString() }.getOrNull()
-                ?.takeIf { it.isNotBlank() } ?: rawLocalUri
+            // A completed download's URI never changes: resolve it once, not on every refresh (#55).
+            completedUriCache[id] ?: (
+                runCatching { manager.getUriForDownloadedFile(id)?.toString() }.getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?.also { completedUriCache[id] = it }
+                    ?: rawLocalUri
+                )
         } else {
             rawLocalUri
         }

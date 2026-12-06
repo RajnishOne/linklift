@@ -110,6 +110,12 @@ class MainActivity : ComponentActivity() {
         // Back in the foreground: start merge jobs Android refused to start while in the
         // background (#49).
         MergeDownloadService.startDeferred(applicationContext)
+        viewModel.onAppForeground()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        viewModel.onAppBackground()
     }
 
     override fun onNewIntent(intent: Intent) {

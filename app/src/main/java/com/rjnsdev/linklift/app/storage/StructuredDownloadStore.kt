@@ -223,23 +223,28 @@ class StructuredDownloadStore(context: Context) {
     }
 
     /**
-     * One-time migration helper: migrates legacy JSON maps stored in DataStore preferences into SQLite,
-     * then removes the legacy JSON keys from DataStore.
+     * One-time migration of the legacy DataStore keys into SQLite, after which the keys are
+     * removed and never read again (#55):
+     * - `download_source_urls` / `download_subfolders` JSON maps;
+     * - the `download_ids` set. Downloads tracked only there get a row with a blank source URL,
+     *   so they stay in the Downloads list.
      */
     suspend fun migrateFromDataStoreIfNeeded(dataStore: DataStore<Preferences>) {
         withContext(Dispatchers.IO) {
             val prefs = dataStore.data.firstOrNull() ?: return@withContext
             val sourceUrlsJson = prefs[PreferenceKeys.downloadSourceUrls]
             val subfoldersJson = prefs[PreferenceKeys.downloadSubfolders]
+            val legacyIds = prefs[PreferenceKeys.downloadIds]
 
-            if (sourceUrlsJson.isNullOrBlank() && subfoldersJson.isNullOrBlank()) {
+            if (sourceUrlsJson == null && subfoldersJson == null && legacyIds == null) {
                 return@withContext
             }
 
             val sourceUrls = parseJsonMap(sourceUrlsJson)
             val subfolders = parseJsonMap(subfoldersJson)
+            val trackedIds = legacyIds.orEmpty().mapNotNull { it.toLongOrNull() }
 
-            val allIds = sourceUrls.keys + subfolders.keys
+            val allIds = sourceUrls.keys + subfolders.keys + trackedIds
             if (allIds.isNotEmpty()) {
                 val db = dbHelper.writableDatabase
                 db.beginTransaction()
@@ -268,10 +273,10 @@ class StructuredDownloadStore(context: Context) {
                 }
             }
 
-            // Remove legacy JSON keys from DataStore preferences
             dataStore.edit { editPrefs ->
                 editPrefs.remove(PreferenceKeys.downloadSourceUrls)
                 editPrefs.remove(PreferenceKeys.downloadSubfolders)
+                editPrefs.remove(PreferenceKeys.downloadIds)
             }
         }
     }
