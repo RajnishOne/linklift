@@ -29,7 +29,7 @@ class LegacyDownloadMigrationTest {
     private val store = StructuredDownloadStore(context)
 
     @Before
-    fun setUp() = runBlocking { store.clear() }
+    fun setUp() = runBlocking { store.clear(); Unit }
 
     @After
     fun tearDown() = runBlocking {

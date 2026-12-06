@@ -22,11 +22,13 @@ class StructuredDownloadStoreTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         store = StructuredDownloadStore(context)
         store.clear()
+        Unit // JUnit requires @Before/@After to return void
     }
 
     @After
     fun tearDown() = runBlocking {
         store.clear()
+        Unit
     }
 
     @Test
