@@ -14,6 +14,8 @@ import com.rjnsdev.linklift.engine.download.FileConflictResolver
 import com.rjnsdev.linklift.engine.download.FileConflictResolution
 
 import android.app.Application
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
 import android.app.DownloadManager
 import android.net.Uri
 import android.os.SystemClock
@@ -81,7 +83,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         observeMergeJobs()
         if (!downloadRepository.isAvailable) {
             _uiState.update {
-                it.copy(message = "Download service is unavailable on this device right now.")
+                it.copy(message = str(R.string.msg_download_service_unavailable_now))
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -145,6 +147,11 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    private fun str(@StringRes id: Int, vararg args: Any): String = appContext.getString(id, *args)
+
+    private fun plural(@PluralsRes id: Int, count: Int, vararg args: Any): String =
+        appContext.resources.getQuantityString(id, count, *args)
+
     fun onUrlChanged(value: String) {
         _uiState.update { it.copy(inputUrl = value) }
     }
@@ -189,7 +196,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                         true
                     }
                     ScreenNavigator.HomeBack.ShowExitHint -> {
-                        showToast("Press back again to exit")
+                        showToast(str(R.string.msg_press_back_again_to_exit))
                         true
                     }
                     ScreenNavigator.HomeBack.Exit -> false
@@ -232,7 +239,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
     fun backFromBatch() {
         if (uiState.value.batchProgress?.isActive == true) {
-            _uiState.update { it.copy(message = "Wait for the batch to finish before going back.") }
+            _uiState.update { it.copy(message = str(R.string.msg_wait_for_batch)) }
             return
         }
         val targetScreen = navigator.pop()
@@ -312,7 +319,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     currentScreen = AppScreen.Home,
                     isFromShare = isFromShare,
-                    message = "Couldn't find a link in what was shared.",
+                    message = str(R.string.msg_no_link_in_share),
                 )
             }
             return true
@@ -326,9 +333,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 isFromShare = isFromShare,
                 inputUrl = if (urls.size == 1) urls.first() else urls.joinToString("\n"),
                 message = if (urls.size > 1) {
-                    "Received ${urls.size} links. Preparing your batch..."
+                    str(R.string.msg_received_links, urls.size)
                 } else {
-                    "Link received. Checking it now..."
+                    str(R.string.msg_link_received)
                 },
             )
         }
@@ -339,7 +346,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     fun analyzeLink() {
         val rawInput = uiState.value.inputUrl.trim()
         if (rawInput.isBlank()) {
-            _uiState.update { it.copy(message = "Paste a link to continue.") }
+            _uiState.update { it.copy(message = str(R.string.msg_paste_a_link)) }
             return
         }
         analyzeInput(rawInput = rawInput)
@@ -354,14 +361,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         when {
             allUrls.isEmpty() -> {
                 _uiState.update {
-                    it.copy(message = "No valid links found in what you pasted.")
+                    it.copy(message = str(R.string.msg_no_valid_links))
                 }
             }
             urls.isEmpty() -> {
                 _uiState.update {
                     it.copy(
                         currentScreen = AppScreen.Home,
-                        message = "Only YouTube and Instagram links are supported."
+                        message = str(R.string.msg_only_supported_links)
                     )
                 }
             }
@@ -391,8 +398,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val batch = LinkBatch(
             source = BatchSource.BulkPaste,
             sourceUrl = rawInput,
-            label = "Bulk paste",
-            title = "${entries.size} links pasted",
+            label = str(R.string.batch_bulk_paste_label),
+            title = plural(R.plurals.batch_links_pasted, entries.size, entries.size),
             entries = entries,
             totalCount = urls.size,
             returnedCount = entries.size,
@@ -425,7 +432,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                             it.copy(
                                 currentScreen = targetScreen,
                                 analysisLatencyMs = null,
-                                message = "Unable to read that playlist. Please check the link and try again.",
+                                message = str(R.string.msg_playlist_unreadable_check),
                             )
                         }
                         return@launch
@@ -461,10 +468,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                     it.copy(
                         currentScreen = targetScreen,
                         analysisLatencyMs = null,
-                        message = error.message ?: "Unable to read that playlist.",
+                        message = error.message ?: str(R.string.msg_playlist_unreadable),
                         showYouTubeAuthPrompt = needsYouTubeAuth,
                         youTubeAuthPromptReason = if (needsYouTubeAuth) {
-                            "YouTube playlist extraction was blocked by bot protection. Sign in with YouTube or import cookies to proceed."
+                            str(R.string.yt_auth_reason_playlist)
                         } else null,
                     )
                 }
@@ -503,7 +510,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             _uiState.update {
                 it.copy(
                     currentScreen = AppScreen.Home,
-                    message = "Only YouTube and Instagram links are supported."
+                    message = str(R.string.msg_only_supported_links)
                 )
             }
             return
@@ -565,10 +572,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                         currentScreen = targetScreen,
                         preview = null,
                         analysisLatencyMs = null,
-                        message = error.message ?: "Unable to analyze that link.",
+                        message = error.message ?: str(R.string.msg_analyze_failed),
                         showYouTubeAuthPrompt = needsYouTubeAuth,
                         youTubeAuthPromptReason = if (needsYouTubeAuth) {
-                            "YouTube requires authentication or session cookies to analyze and download this video without bot blocks."
+                            str(R.string.yt_auth_reason_analyze)
                         } else null,
                     )
                 }
@@ -594,7 +601,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 preview = null,
                 analysisStartedAt = null,
                 analysisLatencyMs = null,
-                message = "Analysis cancelled.",
+                message = str(R.string.msg_analysis_cancelled),
                 isFromShare = false,
             )
         }
@@ -603,7 +610,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     fun queueDownload() {
         val state = uiState.value
         val preview = state.preview ?: run {
-            _uiState.update { it.copy(message = "Analyze a link before downloading.") }
+            _uiState.update { it.copy(message = str(R.string.msg_analyze_before_download)) }
             return
         }
         val activeIndex = state.selectedPreviewIndex
@@ -616,7 +623,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             var refreshedItem = selectedItem
 
             if (shouldRefreshUrlBeforeDownload(sourceUrl)) {
-                _uiState.update { it.copy(message = "Refreshing download link...") }
+                _uiState.update { it.copy(message = str(R.string.msg_refreshing_link)) }
                 val newPreview = runCatching {
                     analysis.resolve(sourceUrl)
                 }.getOrNull()
@@ -656,7 +663,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
             val resolved = resolveItemForDownload(item = finalItem, formatId = finalFormat?.formatId)
             if (!downloadRepository.isAvailable) {
-                _uiState.update { it.copy(message = "Download service is unavailable on this device.") }
+                _uiState.update { it.copy(message = str(R.string.msg_download_service_unavailable)) }
                 return@launch
             }
 
@@ -667,7 +674,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         currentScreen = AppScreen.Downloads,
-                        message = "Skipped: ${resolved.fileName} already exists in $downloadLoc",
+                        message = str(R.string.msg_skipped_exists, resolved.fileName, downloadLoc),
                         targetSubfolder = it.settings.downloadSubfolder,
                         isFromShare = false,
                     )
@@ -692,14 +699,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         currentScreen = AppScreen.Downloads,
-                        message = "Download queued in $downloadLoc",
+                        message = str(R.string.msg_download_queued, downloadLoc),
                         targetSubfolder = it.settings.downloadSubfolder,
                         isFromShare = false,
                     )
                 }
             }.onFailure { error ->
                 _uiState.update {
-                    it.copy(message = error.message ?: "Unable to start the download.")
+                    it.copy(message = error.message ?: str(R.string.msg_start_download_failed))
                 }
             }
         }
@@ -728,7 +735,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             _uiState.update {
                 it.copy(
                     currentScreen = AppScreen.Downloads,
-                    message = "Skipped: $outputFileName already exists in $downloadLoc",
+                    message = str(R.string.msg_skipped_exists, outputFileName, downloadLoc),
                     targetSubfolder = it.settings.downloadSubfolder,
                     isFromShare = false,
                 )
@@ -737,7 +744,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
 
         val effectiveOutputFileName = (resolution as? FileConflictResolution.Proceed)?.fileName ?: outputFileName
-        val formatLabel = if (isMp3Requested) "MP3 audio" else format.label
+        val formatLabel = if (isMp3Requested) str(R.string.format_mp3_audio) else format.label
         val videoUrl = if (format.isAudioOnly) "" else format.mediaUrl
         val audioUrl = audioFormat?.mediaUrl ?: (if (format.isAudioOnly) format.mediaUrl else "")
 
@@ -792,7 +799,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             _uiState.update {
                 it.copy(
                     currentScreen = AppScreen.Downloads,
-                    message = "Cannot download: No playable media stream found.",
+                    message = str(R.string.msg_no_playable_stream),
                     targetSubfolder = it.settings.downloadSubfolder,
                     isFromShare = false,
                 )
@@ -803,16 +810,16 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         MergeDownloadService.enqueue(context = appContext, request = request)
 
         val actionLabel = if (isMp3Requested && !format.ext.equals("mp3", ignoreCase = true)) {
-            "Converting"
+            str(R.string.action_converting)
         } else if (format.requiresMerge) {
-            "Merging"
+            str(R.string.action_merging)
         } else {
-            "Downloading"
+            str(R.string.action_downloading)
         }
         _uiState.update {
             it.copy(
                 currentScreen = AppScreen.Downloads,
-                message = "$actionLabel $formatLabel • saving to $downloadLoc",
+                message = str(R.string.msg_action_saving_to, actionLabel, formatLabel, downloadLoc),
                 targetSubfolder = it.settings.downloadSubfolder,
                 isFromShare = false,
             )
@@ -821,11 +828,11 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
     fun queueAllDownloads() {
         val preview = uiState.value.preview ?: run {
-            _uiState.update { it.copy(message = "Analyze a link before downloading.") }
+            _uiState.update { it.copy(message = str(R.string.msg_analyze_before_download)) }
             return
         }
         if (!downloadRepository.isAvailable) {
-            _uiState.update { it.copy(message = "Download service is unavailable on this device.") }
+            _uiState.update { it.copy(message = str(R.string.msg_download_service_unavailable)) }
             return
         }
         if (preview.items.size <= 1) {
@@ -870,7 +877,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             }
 
             if (standard.isEmpty() && merges.isEmpty()) {
-                _uiState.update { it.copy(message = "Select at least one item to download.") }
+                _uiState.update { it.copy(message = str(R.string.msg_select_at_least_one)) }
                 return@launch
             }
 
@@ -887,7 +894,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         currentScreen = AppScreen.Downloads,
-                        message = "Merging ${merges.size} item${if (merges.size == 1) "" else "s"} • saving to $downloadLoc",
+                        message = plural(R.plurals.msg_merging_items, merges.size, merges.size, downloadLoc),
                         targetSubfolder = it.settings.downloadSubfolder,
                         isFromShare = false,
                     )
@@ -907,14 +914,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         currentScreen = AppScreen.Downloads,
-                        message = "$totalQueued download${if (totalQueued == 1) "" else "s"} queued in $downloadLoc",
+                        message = plural(R.plurals.msg_downloads_queued, totalQueued, totalQueued, downloadLoc),
                         targetSubfolder = it.settings.downloadSubfolder,
                         isFromShare = false,
                     )
                 }
             }.onFailure { error ->
                 _uiState.update {
-                    it.copy(message = error.message ?: "Unable to start all downloads.")
+                    it.copy(message = error.message ?: str(R.string.msg_start_all_failed))
                 }
             }
         }
@@ -1050,9 +1057,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 pendingBatchDownloadAfterQuality = false,
                 isFromShare = false,
                 message = if (total > 0) {
-                    "Batch cancelled after $processed of $total. Already-queued downloads continue."
+                    str(R.string.msg_batch_cancelled_after, processed, total)
                 } else {
-                    "Batch cancelled."
+                    str(R.string.msg_batch_cancelled)
                 },
             )
         }
@@ -1061,15 +1068,15 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     fun downloadSelectedBatchEntries() {
         val state = uiState.value
         val batch = state.batch ?: run {
-            _uiState.update { it.copy(message = "No batch ready to download.") }
+            _uiState.update { it.copy(message = str(R.string.msg_no_batch)) }
             return
         }
         if (!downloadRepository.isAvailable) {
-            _uiState.update { it.copy(message = "Download service is unavailable on this device.") }
+            _uiState.update { it.copy(message = str(R.string.msg_download_service_unavailable)) }
             return
         }
         if (state.batchProgress?.isActive == true) {
-            _uiState.update { it.copy(message = "Batch download is already in progress.") }
+            _uiState.update { it.copy(message = str(R.string.msg_batch_in_progress)) }
             return
         }
 
@@ -1077,7 +1084,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             .sorted()
             .mapNotNull { batch.entries.getOrNull(it) }
         if (selectedEntries.isEmpty()) {
-            _uiState.update { it.copy(message = "Select at least one item to download.") }
+            _uiState.update { it.copy(message = str(R.string.msg_select_at_least_one)) }
             return
         }
 
@@ -1143,7 +1150,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                                         processed = index + 1,
                                         succeeded = succeeded,
                                         failed = failed,
-                                        currentTitle = "${entry.title} (already exists, skipped)",
+                                        currentTitle = str(R.string.batch_entry_skipped_exists, entry.title),
                                     ),
                                 )
                             }
@@ -1262,10 +1269,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             batchProcessingJob = null
             val batchMsg = buildString {
                 val queued = (succeeded - skipped).coerceAtLeast(0)
-                append("Queued $queued of ${selectedEntries.size}")
-                if (skipped > 0) append(" • $skipped skipped (already exist)")
-                if (failed > 0) append(" • $failed failed")
-                append(" • Saved to $batchLocation")
+                append(str(R.string.batch_summary_queued, queued, selectedEntries.size))
+                if (skipped > 0) append(str(R.string.batch_summary_skipped, skipped))
+                if (failed > 0) append(str(R.string.batch_summary_failed, failed))
+                append(str(R.string.batch_summary_saved_to, batchLocation))
             }
             _uiState.update {
                 it.copy(
@@ -1367,7 +1374,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             val conflictPolicy = uiState.value.settings.fileConflictBehavior
             val resolution = FileConflictResolver.resolve(appContext, item.fileName, cleanSubfolder, conflictPolicy, LinkLiftDownloadFolder)
             if (resolution is FileConflictResolution.Skip) {
-                showToast("Skipped ${item.title} (already exists)")
+                showToast(str(R.string.msg_skipped_item_exists, item.title))
                 return@forEachIndexed
             }
             if (resolution is FileConflictResolution.Replace) {
@@ -1383,7 +1390,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 sourceUrl = sourceUrl,
                 item = item,
                 description = if (items.size > 1) {
-                    "${item.description} • Item ${index + 1} of ${items.size}"
+                    str(R.string.download_item_n_of_m, item.description, index + 1, items.size)
                 } else {
                     item.description
                 },
@@ -1487,7 +1494,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 if (clipText.isNotBlank()) {
                     importCookiesFromText(clipText)
                 } else {
-                    showMessage("Clipboard is empty")
+                    showMessage(str(R.string.msg_clipboard_empty))
                 }
             }
             SettingsEvent.ClearYouTubeCookies -> clearYouTubeCookies()
@@ -1523,7 +1530,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             removeDownloadEntrySilently(downloadId)
             refreshDownloads()
             downloadRepository.wakePolling()
-            _uiState.update { it.copy(message = "Download cancelled.") }
+            _uiState.update { it.copy(message = str(R.string.msg_download_cancelled)) }
         }
     }
 
@@ -1531,7 +1538,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val sourceUrl = download.sourceUrl
         if (sourceUrl.isNullOrBlank()) {
             _uiState.update {
-                it.copy(message = "Cannot retry: Original source URL is unavailable for this download.")
+                it.copy(message = str(R.string.msg_retry_no_source))
             }
             return
         }
@@ -1543,7 +1550,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(
                 retryingDownloadIds = it.retryingDownloadIds + download.id,
-                message = "Retrying download for ${download.title}...",
+                message = str(R.string.msg_retrying_download, download.title),
             )
         }
 
@@ -1557,14 +1564,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             it.state == DownloadState.Failed && !it.sourceUrl.isNullOrBlank()
         }
         if (failed.isEmpty()) {
-            _uiState.update { it.copy(message = "No failed downloads to retry.") }
+            _uiState.update { it.copy(message = str(R.string.msg_no_failed_to_retry)) }
             return
         }
         val failedIds = failed.map { it.id }.toSet()
         _uiState.update {
             it.copy(
                 retryingDownloadIds = it.retryingDownloadIds + failedIds,
-                message = "Retrying ${failed.size} failed download${if (failed.size == 1) "" else "s"}...",
+                message = plural(R.plurals.msg_retrying_failed, failed.size, failed.size),
             )
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -1579,14 +1586,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             it.id in selectedIds && it.state == DownloadState.Failed && !it.sourceUrl.isNullOrBlank()
         }
         if (failed.isEmpty()) {
-            _uiState.update { it.copy(message = "No failed downloads selected.") }
+            _uiState.update { it.copy(message = str(R.string.msg_no_failed_selected)) }
             return
         }
         val failedIds = failed.map { it.id }.toSet()
         _uiState.update {
             it.copy(
                 retryingDownloadIds = it.retryingDownloadIds + failedIds,
-                message = "Retrying ${failed.size} failed download${if (failed.size == 1) "" else "s"}...",
+                message = plural(R.plurals.msg_retrying_failed, failed.size, failed.size),
             )
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -1604,12 +1611,12 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     private fun reportRetryWithoutPlayableStream(sourceUrl: String, download: DownloadEntry, subfolder: String) {
         if (isYouTubeUrl(sourceUrl) && !CookieHelper.hasValidCookies(appContext)) {
             promptYouTubeAuth(
-                reason = "YouTube requires authentication to download this video.",
+                reason = str(R.string.yt_auth_reason_download),
                 retryDownload = download.copy(subfolder = subfolder),
             )
-            _uiState.update { it.copy(message = "Sign in to YouTube to retry this download.") }
+            _uiState.update { it.copy(message = str(R.string.msg_sign_in_to_retry)) }
         } else {
-            _uiState.update { it.copy(message = "Cannot retry download: No playable media stream found.") }
+            _uiState.update { it.copy(message = str(R.string.msg_retry_no_playable_stream)) }
         }
     }
 
@@ -1636,7 +1643,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 val hasCookies = CookieHelper.hasValidCookies(appContext)
                 if (isYouTubeAuthRequired(isYt, hasCookies, errorMsg) || (isYt && !hasCookies)) {
                     promptYouTubeAuth(
-                        reason = "YouTube requires authentication to download this video: $errorMsg",
+                        reason = str(R.string.yt_auth_reason_download_error, errorMsg),
                         retryDownload = download.copy(subfolder = resolvedSubfolder),
                     )
                 }
@@ -1644,7 +1651,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             }
 
             val primary = previewResult.items.firstOrNull()
-                ?: throw IllegalArgumentException("No media streams found to download.")
+                ?: throw IllegalArgumentException(str(R.string.msg_no_media_streams))
 
             val preferAudioOnly = download.kind == MediaKind.Audio
             val preset = if (preferAudioOnly) {
@@ -1689,7 +1696,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         currentScreen = AppScreen.Downloads,
-                        message = "Download restarted in $downloadLoc",
+                        message = str(R.string.msg_download_restarted, downloadLoc),
                     )
                 }
             } else {
@@ -1701,7 +1708,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 }
 
                 if (!downloadRepository.isAvailable) {
-                    _uiState.update { it.copy(message = "Download service is unavailable.") }
+                    _uiState.update { it.copy(message = str(R.string.msg_download_service_unavailable_short)) }
                     return
                 }
                 // Remove the old failed download entry once resolved successfully
@@ -1716,14 +1723,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         currentScreen = AppScreen.Downloads,
-                        message = "Download restarted in $downloadLoc",
+                        message = str(R.string.msg_download_restarted, downloadLoc),
                     )
                 }
             }
             refreshDownloads()
         } catch (e: Exception) {
             _uiState.update {
-                it.copy(message = e.message ?: "Failed to restart download.")
+                it.copy(message = e.message ?: str(R.string.msg_restart_failed))
             }
         } finally {
             _uiState.update {
@@ -1754,9 +1761,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             _uiState.update {
                 it.copy(
                     message = if (deleteFiles) {
-                        "Deleted ${downloadIds.size} file${if (downloadIds.size == 1) "" else "s"} from storage."
+                        plural(R.plurals.msg_deleted_files, downloadIds.size, downloadIds.size)
                     } else {
-                        "Removed ${downloadIds.size} tracked item${if (downloadIds.size == 1) "" else "s"}. Files remain in ${defaultDownloadLocation()}."
+                        plural(R.plurals.msg_removed_tracked, downloadIds.size, downloadIds.size, defaultDownloadLocation())
                     },
                 )
             }
@@ -1771,7 +1778,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         if (sourceUrl.isNullOrBlank()) {
             _uiState.update {
                 it.copy(
-                    message = "This file is no longer on your device, and LinkLift doesn't have the original link to regenerate it.",
+                    message = str(R.string.msg_cannot_regenerate),
                 )
             }
             return
@@ -1841,13 +1848,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 onSuccess = { count ->
                     refreshCookieStatus()
                     _uiState.update {
-                        it.copy(message = "Successfully imported $count cookies!")
+                        it.copy(message = plural(R.plurals.msg_cookies_imported, count, count))
                     }
                     retryPendingAuthDownload()
                 },
                 onFailure = { error ->
                     _uiState.update {
-                        it.copy(message = "Failed to import cookies: ${error.message}")
+                        it.copy(message = str(R.string.msg_cookies_import_failed, error.message.orEmpty()))
                     }
                 },
             )
@@ -1861,13 +1868,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 onSuccess = { count ->
                     refreshCookieStatus()
                     _uiState.update {
-                        it.copy(message = "Successfully saved $count cookies!")
+                        it.copy(message = plural(R.plurals.msg_cookies_saved, count, count))
                     }
                     retryPendingAuthDownload()
                 },
                 onFailure = { error ->
                     _uiState.update {
-                        it.copy(message = "Failed to save cookies: ${error.message}")
+                        it.copy(message = str(R.string.msg_cookies_save_failed, error.message.orEmpty()))
                     }
                 },
             )
@@ -1878,7 +1885,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         CookieHelper.clearCookies(appContext)
         refreshCookieStatus()
         _uiState.update {
-            it.copy(message = "YouTube cookies cleared.")
+            it.copy(message = str(R.string.msg_cookies_cleared))
         }
     }
 
@@ -1889,7 +1896,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(
                 showYouTubeAuthPrompt = true,
-                youTubeAuthPromptReason = reason ?: "YouTube authentication is required to access or download this stream.",
+                youTubeAuthPromptReason = reason ?: str(R.string.yt_auth_reason_default),
             )
         }
     }

@@ -534,8 +534,7 @@ class MergeDownloadService : Service() {
                 val available = runCatching { android.os.StatFs(tempDir.path).availableBytes }.getOrNull()
                 if (available != null && available < required) {
                     throw IOException(
-                        "Not enough free storage: needs about ${formatBytes(required)}, " +
-                            "${formatBytes(available)} available.",
+                        getString(R.string.merge_error_not_enough_storage, formatBytes(required), formatBytes(available)),
                     )
                 }
             }
@@ -753,10 +752,10 @@ class MergeDownloadService : Service() {
         if (existing != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Merge downloads",
+            getString(R.string.merge_channel_name),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Ongoing progress when LinkLift combines video and audio (1080p+). Appears while the foreground download is active."
+            description = getString(R.string.merge_channel_description)
             setShowBadge(true)
         }
         notificationManager.createNotificationChannel(channel)
@@ -839,14 +838,14 @@ class MergeDownloadService : Service() {
         val downloaded = record.downloadedBytes
         val percent = if (total > 0L) ((downloaded.toDouble() / total) * 100).toInt() else 0
         val stateText = when (record.state) {
-            MergeJobState.Queued -> "Starting"
-            MergeJobState.DownloadingVideo -> "Downloading video"
-            MergeJobState.DownloadingAudio -> "Downloading audio"
-            MergeJobState.Muxing -> "Combining tracks"
-            MergeJobState.ConvertingAudio -> "Converting to MP3"
-            MergeJobState.Completed -> "Saved"
-            MergeJobState.Failed -> "Failed"
-            MergeJobState.Cancelled -> "Cancelled"
+            MergeJobState.Queued -> getString(R.string.merge_state_starting)
+            MergeJobState.DownloadingVideo -> getString(R.string.merge_state_downloading_video)
+            MergeJobState.DownloadingAudio -> getString(R.string.merge_state_downloading_audio)
+            MergeJobState.Muxing -> getString(R.string.merge_state_combining)
+            MergeJobState.ConvertingAudio -> getString(R.string.merge_state_converting_mp3)
+            MergeJobState.Completed -> getString(R.string.merge_state_saved)
+            MergeJobState.Failed -> getString(R.string.merge_state_failed)
+            MergeJobState.Cancelled -> getString(R.string.merge_state_cancelled)
         }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -910,7 +909,7 @@ class MergeDownloadService : Service() {
         val downloadId = mergeJobToDownloadId(jobId)
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle("Couldn't finish download")
+            .setContentTitle(getString(R.string.merge_failure_notification_title))
             .setContentText(error?.take(120) ?: title)
             .setContentIntent(createTapPendingIntent(downloadId = downloadId, requestCode = notifId))
             .setAutoCancel(true)

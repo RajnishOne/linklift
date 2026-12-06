@@ -13,6 +13,7 @@ import com.rjnsdev.linklift.app.MergeDownloadService
 import com.rjnsdev.linklift.app.MergeJobRecord
 import com.rjnsdev.linklift.app.MergeJobState
 import com.rjnsdev.linklift.app.MergeJobStore
+import com.rjnsdev.linklift.app.R
 import com.rjnsdev.linklift.app.linkLiftDataStore
 import com.rjnsdev.linklift.app.storage.StructuredDownloadStore
 import com.rjnsdev.linklift.app.util.extractSubfolderFromUriString
@@ -306,7 +307,7 @@ class DownloadRepository(
 
         return DownloadEntry(
             id = DownloadId.System(id),
-            title = title.ifBlank { "Download $id" },
+            title = title.ifBlank { appContext.getString(R.string.download_untitled, id) },
             description = if (description.isBlank()) downloadStatusDescription(status, reason, effectiveSubfolder) else description,
             mimeType = mimeType,
             kind = MediaKind.fromMimeType(mimeType, localUri.orEmpty()),
@@ -328,11 +329,12 @@ class DownloadRepository(
 
     private fun downloadStatusDescription(status: Int, reason: Int, subfolder: String? = null): String {
         return when (status) {
-            DownloadManager.STATUS_PENDING -> "Waiting for network availability"
-            DownloadManager.STATUS_RUNNING -> "Downloading now"
-            DownloadManager.STATUS_PAUSED -> "Paused by system or network policy"
-            DownloadManager.STATUS_SUCCESSFUL -> "Saved to ${locationFor(subfolder)}"
-            else -> "Download failed (reason $reason)"
+            DownloadManager.STATUS_PENDING -> appContext.getString(R.string.download_status_pending)
+            DownloadManager.STATUS_RUNNING -> appContext.getString(R.string.download_status_running)
+            DownloadManager.STATUS_PAUSED -> appContext.getString(R.string.download_status_paused)
+            DownloadManager.STATUS_SUCCESSFUL -> appContext.getString(R.string.download_status_saved_to, locationFor(subfolder))
+            // Keep the numeric reason in the text: DownloadsScreen looks for "403" to offer sign-in.
+            else -> appContext.getString(R.string.download_status_failed, reason)
         }
     }
 
