@@ -10,6 +10,7 @@ import com.rjnsdev.linklift.engine.python.PythonMediaResolver
 import com.rjnsdev.linklift.engine.model.ExtractedPageMedia
 import com.rjnsdev.linklift.app.storage.StructuredDownloadStore
 import com.rjnsdev.linklift.app.ui.SettingsEvent
+import com.rjnsdev.linklift.app.navigation.ScreenNavigator
 import com.rjnsdev.linklift.engine.download.FileConflictResolver
 import com.rjnsdev.linklift.engine.download.FileConflictResolution
 
@@ -113,7 +114,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     )
     val uiState: StateFlow<LinkLiftUiState> = _uiState.asStateFlow()
 
-    private val screenBackStack = ArrayDeque<AppScreen>()
+    private val navigator = ScreenNavigator()
     private val downloadPollWakeup = Channel<Unit>(Channel.CONFLATED)
 
     init {
@@ -244,10 +245,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private var lastBackPressTime = 0L
-
     fun canGoBack(): Boolean {
-        return _uiState.value.currentScreen != AppScreen.Home || screenBackStack.isNotEmpty()
+        return _uiState.value.currentScreen != AppScreen.Home || !navigator.isEmpty()
     }
 
     fun handleBackPress(): Boolean {
@@ -269,23 +268,22 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 return true
             }
             AppScreen.Downloads, AppScreen.Settings -> {
-                val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
+                val targetScreen = navigator.pop()
                 _uiState.update { it.copy(currentScreen = targetScreen) }
                 return true
             }
             AppScreen.Home -> {
-                if (screenBackStack.isNotEmpty()) {
-                    val targetScreen = screenBackStack.removeLast()
-                    _uiState.update { it.copy(currentScreen = targetScreen) }
-                    return true
+                return when (val result = navigator.backFromHome()) {
+                    is ScreenNavigator.HomeBack.NavigateTo -> {
+                        _uiState.update { it.copy(currentScreen = result.screen) }
+                        true
+                    }
+                    ScreenNavigator.HomeBack.ShowExitHint -> {
+                        showToast("Press back again to exit")
+                        true
+                    }
+                    ScreenNavigator.HomeBack.Exit -> false
                 }
-                val now = System.currentTimeMillis()
-                if (now - lastBackPressTime < 2000L) {
-                    return false
-                }
-                lastBackPressTime = now
-                showToast("Press back again to exit")
-                return true
             }
         }
     }
@@ -298,15 +296,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openScreen(screen: AppScreen) {
-        val current = _uiState.value.currentScreen
-        if (current == screen) return
-        if (screen == AppScreen.Home) {
-            screenBackStack.clear()
-        } else if (current !in setOf(AppScreen.Processing, AppScreen.Preview, AppScreen.Batch)) {
-            if (screenBackStack.lastOrNull() != current) {
-                screenBackStack.addLast(current)
-            }
-        }
+        if (!navigator.open(current = _uiState.value.currentScreen, target = screen)) return
         _uiState.update { it.copy(currentScreen = screen, isFromShare = false) }
         downloadPollWakeup.trySend(Unit)
         if (screen == AppScreen.Downloads) {
@@ -317,7 +307,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun backFromPreview() {
-        val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
+        val targetScreen = navigator.pop()
         _uiState.update {
             it.copy(
                 currentScreen = targetScreen,
@@ -335,7 +325,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             _uiState.update { it.copy(message = "Wait for the batch to finish before going back.") }
             return
         }
-        val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
+        val targetScreen = navigator.pop()
         _uiState.update {
             it.copy(
                 currentScreen = targetScreen,
@@ -418,9 +408,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             return true
         }
 
-        if (screenBackStack.isEmpty()) {
-            screenBackStack.addLast(AppScreen.Home)
-        }
+        navigator.seedHomeForShare()
 
         _uiState.update {
             it.copy(
@@ -451,12 +439,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val allUrls = extractAllUrls(rawInput)
         val urls = allUrls.filter { isSupportedMediaUrl(it) }
 
-        val current = _uiState.value.currentScreen
-        if (current !in setOf(AppScreen.Processing, AppScreen.Preview, AppScreen.Batch)) {
-            if (screenBackStack.lastOrNull() != current) {
-                screenBackStack.addLast(current)
-            }
-        }
+        navigator.pushOrigin(_uiState.value.currentScreen)
 
         when {
             allUrls.isEmpty() -> {
@@ -527,7 +510,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 val latency = SystemClock.elapsedRealtime() - startedAt
                 if (batch == null) {
                     if (isExplicitPlaylistUrl(rawUrl)) {
-                        val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
+                        val targetScreen = navigator.pop()
                         _uiState.update {
                             it.copy(
                                 currentScreen = targetScreen,
@@ -563,7 +546,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             } catch (error: Throwable) {
                 val needsYouTubeAuth = isYouTubeSignInNeeded(rawUrl, error.message)
 
-                val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
+                val targetScreen = navigator.pop()
                 _uiState.update {
                     it.copy(
                         currentScreen = targetScreen,
@@ -670,7 +653,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             } catch (error: Throwable) {
                 val needsYouTubeAuth = isYouTubeSignInNeeded(rawUrl, error.message)
 
-                val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
+                val targetScreen = navigator.pop()
                 _uiState.update {
                     it.copy(
                         currentScreen = targetScreen,
@@ -698,7 +681,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val job = analysisJob
         analysisJob = null
         job?.cancel()
-        val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
+        val targetScreen = navigator.pop()
         _uiState.update {
             it.copy(
                 currentScreen = targetScreen,
