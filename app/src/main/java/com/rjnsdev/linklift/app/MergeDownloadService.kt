@@ -77,6 +77,7 @@ class MergeDownloadService : Service() {
 
         internal fun clearActiveJobsForTest() {
             runningJobIds.clear()
+            synchronized(deferredRequests) { deferredRequests.clear() }
         }
 
         internal var startForegroundServiceInvoker: ((Context, Intent) -> Unit) = { ctx, intent ->
@@ -111,15 +112,72 @@ class MergeDownloadService : Service() {
             }
             val nonNullContext = context ?: return
             runningJobIds.add(request.jobId)
-            val intent = Intent(nonNullContext, MergeDownloadService::class.java).apply {
-                action = ACTION_START_MERGE
-                putExtra(EXTRA_REQUEST, request)
-                putExtra(EXTRA_JOB_ID, request.jobId)
+            startOrDefer(request, nonNullContext) {
+                val intent = Intent(nonNullContext, MergeDownloadService::class.java).apply {
+                    action = ACTION_START_MERGE
+                    putExtra(EXTRA_REQUEST, request)
+                    putExtra(EXTRA_JOB_ID, request.jobId)
+                }
+                startForegroundServiceInvoker(nonNullContext, intent)
             }
-            startForegroundServiceInvoker(nonNullContext, intent)
+        }
+
+        /** Jobs whose service start was refused while the app was in the background (#49). */
+        private val deferredRequests = LinkedHashMap<String, MergeDownloadRequest>()
+
+        /**
+         * Runs [start]; if Android refuses to start the foreground service, keeps the job as
+         * Queued and starts it from [startDeferred] once the app is in the foreground again.
+         *
+         * A playlist batch resolves entries for minutes. If the service stopped in between and
+         * the user left the app, Android 12+ throws ForegroundServiceStartNotAllowedException
+         * (an IllegalStateException) from startForegroundService (#49).
+         */
+        internal fun startOrDefer(request: MergeDownloadRequest, context: Context?, start: () -> Unit) {
+            try {
+                start()
+            } catch (refused: IllegalStateException) {
+                runCatching { android.util.Log.w("MergeDownloadService", "Service start refused; deferring ${request.jobId}", refused) }
+                synchronized(deferredRequests) { deferredRequests[request.jobId] = request }
+                // Stays in runningJobIds, so reconciliation doesn't mark it interrupted. If the
+                // process dies first, the next load marks it Failed and "Retry" picks it up.
+                runningJobIds.add(request.jobId)
+                MergeJobStore.upsert(
+                    MergeJobRecord(
+                        id = request.jobId,
+                        title = request.title,
+                        description = request.description,
+                        sourceUrl = request.sourceUrl,
+                        outputFileName = request.outputFileName,
+                        state = MergeJobState.Queued,
+                        videoBytes = 0L,
+                        videoTotal = request.videoSize,
+                        audioBytes = 0L,
+                        audioTotal = request.audioSize,
+                        resultUri = null,
+                        errorMessage = null,
+                        updatedAt = System.currentTimeMillis(),
+                        mimeType = request.mimeType,
+                        subfolder = request.subfolder,
+                    ),
+                    context,
+                )
+            }
+        }
+
+        internal fun deferredJobIds(): Set<String> = synchronized(deferredRequests) { deferredRequests.keys.toSet() }
+
+        /** Starts the jobs deferred by [startOrDefer]. Call when the app comes to the foreground. */
+        fun startDeferred(context: Context?, starter: (MergeDownloadRequest) -> Unit = { enqueue(context, it) }) {
+            val pending = synchronized(deferredRequests) {
+                deferredRequests.values.toList().also { deferredRequests.clear() }
+            }
+            pending.forEach(starter)
         }
 
         fun cancel(context: Context, jobId: String) {
+            val wasDeferred = synchronized(deferredRequests) { deferredRequests.remove(jobId) != null }
+            if (wasDeferred) runningJobIds.remove(jobId)
             val intent = Intent(context, MergeDownloadService::class.java).apply {
                 action = ACTION_CANCEL_MERGE
                 putExtra(EXTRA_JOB_ID, jobId)

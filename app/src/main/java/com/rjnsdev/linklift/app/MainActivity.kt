@@ -105,6 +105,13 @@ class MainActivity : ComponentActivity() {
         window.decorView.post { viewModel.warmUpEngine() }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Back in the foreground: start merge jobs Android refused to start while in the
+        // background (#49).
+        MergeDownloadService.startDeferred(applicationContext)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
