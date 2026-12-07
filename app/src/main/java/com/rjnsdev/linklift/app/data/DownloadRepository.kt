@@ -110,18 +110,22 @@ class DownloadRepository(
         val sourceUrls = records.filter { it.sourceUrl.isNotBlank() }.associate { it.id to it.sourceUrl }
         val subfolders = records.mapNotNull { r -> r.subfolder?.takeIf { it.isNotBlank() }?.let { r.id to it } }.toMap()
         if (ids.isEmpty()) return emptyList()
-        val query = DownloadManager.Query().setFilterById(*ids.toLongArray())
+        // setFilterById puts every id into one SQL IN (...); older SQLite allows at most 999
+        // variables, so query in chunks (PR #95 review).
         return buildList {
-            manager.query(query).use {
-                while (it.moveToNext()) {
-                    val downloadId = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_ID))
-                    add(
-                        it.toDownloadEntry(
-                            sourceUrl = sourceUrls[downloadId],
-                            subfolder = subfolders[downloadId],
-                            manager = manager,
+            ids.chunked(QUERY_CHUNK_SIZE).forEach { chunk ->
+                val query = DownloadManager.Query().setFilterById(*chunk.toLongArray())
+                manager.query(query)?.use {
+                    while (it.moveToNext()) {
+                        val downloadId = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_ID))
+                        add(
+                            it.toDownloadEntry(
+                                sourceUrl = sourceUrls[downloadId],
+                                subfolder = subfolders[downloadId],
+                                manager = manager,
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
@@ -339,6 +343,8 @@ class DownloadRepository(
     }
 
     companion object {
+        private const val QUERY_CHUNK_SIZE = 500
+
         internal fun hasActiveDownloads(
             downloads: List<DownloadEntry>,
             mergeJobs: Map<String, MergeJobRecord>,
