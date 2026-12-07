@@ -221,13 +221,7 @@ class MergeDownloadService : Service() {
         serviceScope.launch { observeJobsForSummary() }
     }
 
-    /**
-     * The latest start id delivered to [onStartCommand]. Retry cancels the old job and enqueues a
-     * new one; the cancel coroutine's unconditional stopSelf() could land after the new
-     * startForegroundService() but before its startForeground(), and Android then crashed the app
-     * with ForegroundServiceDidNotStartInTimeException. Stops now run on the main thread with
-     * stopSelfResult(lastStartId), which the system refuses while a newer start is pending.
-     */
+    /** The latest start id delivered to [onStartCommand]; see [stopWhenIdle]. */
     @Volatile
     private var lastStartId = 0
     private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
@@ -255,8 +249,11 @@ class MergeDownloadService : Service() {
     internal var stopForegroundDispatcher: (() -> Unit)? = null
     internal var stopSelfDispatcher: (() -> Unit)? = null
 
-    internal fun hasActiveWork(): Boolean =
-        runningJobIds.isNotEmpty() || synchronized(activeJobs) { activeJobs.isNotEmpty() }
+    /** Jobs being worked on; deferred jobs (#49) are waiting for the app, not for this service. */
+    internal fun hasActiveWork(): Boolean {
+        val deferred = deferredJobIds()
+        return runningJobIds.any { it !in deferred } || synchronized(activeJobs) { activeJobs.isNotEmpty() }
+    }
 
     internal fun handleStart(intent: Intent) {
         val request = androidx.core.content.IntentCompat.getParcelableExtra(
@@ -307,8 +304,7 @@ class MergeDownloadService : Service() {
             val activeRecord = MergeJobStore.snapshot().values.firstOrNull { it.state in ACTIVE_STATES }
             startForegroundIfNeeded(activeRecord ?: fallback)
             if (!hasActiveWork()) {
-                stopForegroundCompat()
-                stopSelfCompat()
+                stopWhenIdle()
             }
             return
         }
@@ -336,8 +332,7 @@ class MergeDownloadService : Service() {
             val activeRecord = MergeJobStore.snapshot().values.firstOrNull { it.state in ACTIVE_STATES }
             startForegroundIfNeeded(activeRecord ?: failedRecord)
             if (!hasActiveWork()) {
-                stopForegroundCompat()
-                stopSelfCompat()
+                stopWhenIdle()
             }
             return
         }
@@ -479,8 +474,7 @@ class MergeDownloadService : Service() {
         queueMutex.withLock {
             activeJobs.remove(jobId)
             if (activeJobs.isEmpty() && pendingQueue.isEmpty() && activeWorkerCount == 0) {
-                stopForegroundCompat()
-                stopSelfCompat()
+                stopWhenIdle()
             }
         }
     }
@@ -811,15 +805,36 @@ class MergeDownloadService : Service() {
         }
     }
 
+    /**
+     * Leaves the foreground and stops once there is no work. Retry cancels the old job and
+     * enqueues a new one, so a stop decided on a worker thread can race the new start. Running
+     * the decision on the main thread, serialised with [onStartCommand], closes both races:
+     * - the new start was already delivered: its job is registered, so we don't stop (stopping
+     *   used to destroy the service and cancel the new job);
+     * - it wasn't delivered yet: stopSelfResult(lastStartId) is refused by the system (an
+     *   unconditional stopSelf() crashed with ForegroundServiceDidNotStartInTimeException).
+     */
+    private fun stopWhenIdle() {
+        if (stopForegroundDispatcher != null || stopSelfDispatcher != null) {
+            // Unit tests: no main looper, keep the synchronous order they assert.
+            stopForegroundCompat()
+            stopSelfCompat()
+            return
+        }
+        mainHandler.post {
+            if (hasActiveWork()) return@post
+            stopForegroundCompat()
+            stopSelfCompat()
+        }
+    }
+
     private fun stopSelfCompat() {
         val customDispatcher = stopSelfDispatcher
         if (customDispatcher != null) {
             customDispatcher()
             return
         }
-        // Serialised with onStartCommand on the main thread, so a stop can't land between a
-        // start being delivered and its startForeground().
-        mainHandler.post { stopSelfResult(lastStartId) }
+        stopSelfResult(lastStartId)
     }
 
     /**

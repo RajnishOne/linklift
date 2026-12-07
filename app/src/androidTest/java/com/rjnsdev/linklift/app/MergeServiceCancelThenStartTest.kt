@@ -11,7 +11,7 @@ import org.junit.runner.RunWith
  * unconditional stopSelf() on a background thread; when that ran after the new
  * startForegroundService() but before its startForeground(), Android crashed the app with
  * ForegroundServiceDidNotStartInTimeException. A crash kills this test process, so reaching the
- * end means no crash.
+ * end means no crash. The stop also must not destroy the service under the new job.
  */
 @RunWith(AndroidJUnit4::class)
 class MergeServiceCancelThenStartTest {
@@ -40,9 +40,14 @@ class MergeServiceCancelThenStartTest {
             )
             Thread.sleep(1_500)
         }
-        // Clean up the failed test jobs from the store.
-        MergeJobStore.remove(context, MergeJobStore.snapshot().keys.filter { it.startsWith("race-") })
-        Thread.sleep(2_000)
-        assertTrue(true)
+        Thread.sleep(3_000)
+        val raceJobs = MergeJobStore.snapshot().values.filter { it.id.startsWith("race-") }
+        // A stop that lands after the new start was delivered used to destroy the service and
+        // cancel the new job ("Cancelled") instead of letting it run.
+        val killed = raceJobs.filter { it.state == MergeJobState.Cancelled || it.errorMessage == "Cancelled" }
+        // Clean up the test jobs from the store.
+        MergeJobStore.remove(context, raceJobs.map { it.id })
+        Thread.sleep(1_000)
+        assertTrue("Jobs cancelled by a racing stop: ${killed.map { it.id }}", killed.isEmpty())
     }
 }
