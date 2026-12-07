@@ -1,0 +1,6 @@
+- Fixed Retry crashing the app or cancelling the new download
+- Fixed a crash when a playlist kept queuing with the app in the background
+- Fixed an empty Downloads list with 1,000+ downloads
+- Smoother "Download all" for Instagram carousels
+- Faster download history that uses less battery
+- Updated UI libraries; tighter file sharing
