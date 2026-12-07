@@ -75,4 +75,24 @@ class MergeServiceBackgroundStartTest {
         assertTrue(MergeDownloadService.deferredJobIds().isEmpty())
         assertEquals(null, MergeJobStore.snapshot()["ok"])
     }
+
+    @Test
+    fun otherStartFailureIsNotDeferredAndDoesNotLeakActiveId() {
+        val failure = runCatching {
+            MergeDownloadService.startOrDefer(request("sec"), null) { throw SecurityException("no") }
+        }.exceptionOrNull()
+        assertTrue(failure is SecurityException)
+        assertTrue(MergeDownloadService.deferredJobIds().isEmpty())
+        assertEquals(false, MergeDownloadService.isJobActive("sec"))
+    }
+
+    @Test
+    fun deferredRecordStoresSanitizedSubfolder() {
+        val req = request("san").copy(subfolder = "  My/Playlist:  ")
+        MergeDownloadService.startOrDefer(req, null) { throw IllegalStateException("bg") }
+        assertEquals(
+            MergeDownloadService.sanitizeSubfolder("  My/Playlist:  "),
+            MergeJobStore.snapshot()["san"]?.subfolder,
+        )
+    }
 }

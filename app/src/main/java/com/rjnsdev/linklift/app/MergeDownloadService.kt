@@ -136,7 +136,13 @@ class MergeDownloadService : Service() {
         internal fun startOrDefer(request: MergeDownloadRequest, context: Context?, start: () -> Unit) {
             try {
                 start()
-            } catch (refused: IllegalStateException) {
+            } catch (other: RuntimeException) {
+                if (other !is IllegalStateException) {
+                    // Not a background-start refusal: the job never reached the service.
+                    runningJobIds.remove(request.jobId)
+                    throw other
+                }
+                val refused = other
                 runCatching { android.util.Log.w("MergeDownloadService", "Service start refused; deferring ${request.jobId}", refused) }
                 synchronized(deferredRequests) { deferredRequests[request.jobId] = request }
                 // Stays in runningJobIds, so reconciliation doesn't mark it interrupted. If the
@@ -158,7 +164,7 @@ class MergeDownloadService : Service() {
                         errorMessage = null,
                         updatedAt = System.currentTimeMillis(),
                         mimeType = request.mimeType,
-                        subfolder = request.subfolder,
+                        subfolder = sanitizeSubfolder(request.subfolder).takeIf { it.isNotBlank() },
                     ),
                     context,
                 )
@@ -236,8 +242,11 @@ class MergeDownloadService : Service() {
     }
 
     override fun onDestroy() {
-        val jobsToClean = synchronized(activeJobs) { activeJobs.keys.toList() }
+        // Running and queued jobs of this instance die with it; drop their ids from the process-wide
+        // set so reconciliation marks them interrupted instead of treating them as still running.
+        val jobsToClean = synchronized(activeJobs) { activeJobs.keys.toList() } + acceptedJobIds
         jobsToClean.forEach { runningJobIds.remove(it) }
+        acceptedJobIds.clear()
         serviceScope.launch {
             queueMutex.withLock { pendingQueue.clear() }
         }
@@ -249,10 +258,20 @@ class MergeDownloadService : Service() {
     internal var stopForegroundDispatcher: (() -> Unit)? = null
     internal var stopSelfDispatcher: (() -> Unit)? = null
 
-    /** Jobs being worked on; deferred jobs (#49) are waiting for the app, not for this service. */
-    internal fun hasActiveWork(): Boolean {
-        val deferred = deferredJobIds()
-        return runningJobIds.any { it !in deferred } || synchronized(activeJobs) { activeJobs.isNotEmpty() }
+    /**
+     * Jobs this service instance accepted and hasn't finished. The stop decision uses only this
+     * (and [activeJobs]), not the process-wide [runningJobIds]: an id left behind there (a failed
+     * start, a destroyed service) would otherwise block every later stop and keep the foreground
+     * notification up indefinitely.
+     */
+    private val acceptedJobIds = ConcurrentHashMap.newKeySet<String>()
+
+    internal fun hasActiveWork(): Boolean =
+        acceptedJobIds.isNotEmpty() || synchronized(activeJobs) { activeJobs.isNotEmpty() }
+
+    internal fun markAcceptedForTest(jobId: String) {
+        acceptedJobIds.add(jobId)
+        runningJobIds.add(jobId)
     }
 
     internal fun handleStart(intent: Intent) {
@@ -338,6 +357,7 @@ class MergeDownloadService : Service() {
         }
 
         runningJobIds.add(jobId)
+        acceptedJobIds.add(jobId)
         val initial = MergeJobRecord(
             id = jobId,
             title = request.title,
@@ -471,6 +491,7 @@ class MergeDownloadService : Service() {
 
     private suspend fun onJobFinished(jobId: String) {
         runningJobIds.remove(jobId)
+        acceptedJobIds.remove(jobId)
         queueMutex.withLock {
             activeJobs.remove(jobId)
             if (activeJobs.isEmpty() && pendingQueue.isEmpty() && activeWorkerCount == 0) {
