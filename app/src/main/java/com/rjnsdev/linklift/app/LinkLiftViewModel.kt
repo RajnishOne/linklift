@@ -3,101 +3,63 @@ package com.rjnsdev.linklift.app
 import com.rjnsdev.linklift.engine.model.*
 import com.rjnsdev.linklift.engine.util.*
 
-import com.rjnsdev.linklift.engine.python.YouTubeExtractor
-import com.rjnsdev.linklift.engine.instagram.InstagramExtractor
-import com.rjnsdev.linklift.engine.python.PythonInstagramResolver
-import com.rjnsdev.linklift.engine.python.PythonMediaResolver
-import com.rjnsdev.linklift.engine.model.ExtractedPageMedia
-import com.rjnsdev.linklift.app.storage.StructuredDownloadStore
 import com.rjnsdev.linklift.app.ui.SettingsEvent
+import com.rjnsdev.linklift.app.navigation.ScreenNavigator
+import com.rjnsdev.linklift.app.data.AnalysisRepository
+import com.rjnsdev.linklift.app.data.normalizedHost
+import com.rjnsdev.linklift.app.data.SettingsRepository
+import com.rjnsdev.linklift.app.data.DownloadRepository
+import com.rjnsdev.linklift.app.data.downloadLocationLabel
 import com.rjnsdev.linklift.engine.download.FileConflictResolver
 import com.rjnsdev.linklift.engine.download.FileConflictResolution
 
 import android.app.Application
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
 import android.app.DownloadManager
-import android.database.Cursor
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
 import android.os.SystemClock
-import android.webkit.MimeTypeMap
-import android.webkit.URLUtil
 import android.widget.Toast
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rjnsdev.linklift.app.util.CookieHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import com.rjnsdev.linklift.engine.util.HttpClients
-import com.rjnsdev.linklift.engine.util.RESOLUTION_TIMEOUT_MS
-import com.rjnsdev.linklift.engine.util.withResolutionDeadline
-import com.rjnsdev.linklift.engine.util.MediaRequestHeaders
-import okhttp3.Request
-import org.jsoup.Jsoup
-import org.json.JSONObject
-import java.io.File
-import java.util.Locale
 import com.rjnsdev.linklift.engine.util.buildSafeFileName
 import com.rjnsdev.linklift.engine.util.chooseFormatForPreset
 import com.rjnsdev.linklift.engine.util.PlannedOutput
 import com.rjnsdev.linklift.engine.util.mergeOutputFileName
 import com.rjnsdev.linklift.engine.util.planMergeOutput
-import com.rjnsdev.linklift.engine.download.deleteDownloadedPhysicalFile
 import com.rjnsdev.linklift.engine.util.extractAllUrls
 import com.rjnsdev.linklift.app.util.extractSubfolderFromUriString
-import com.rjnsdev.linklift.engine.util.extractYouTubeThumbnailUrl
 import com.rjnsdev.linklift.app.util.findExistingBatchEntryFile
-import com.rjnsdev.linklift.engine.download.findExistingMediaFile
 import com.rjnsdev.linklift.engine.util.isExplicitPlaylistUrl
-import com.rjnsdev.linklift.app.util.isMergeJobDownloadId
 import com.rjnsdev.linklift.engine.util.isSupportedMediaUrl
 import com.rjnsdev.linklift.engine.util.isYouTubeAuthRequired
 import com.rjnsdev.linklift.engine.util.isYouTubeUrl
-import com.rjnsdev.linklift.engine.util.isYtDlpSupportedHost
 import com.rjnsdev.linklift.engine.util.looksLikePlaylistUrl
-import com.rjnsdev.linklift.app.util.mergeJobToDownloadId
-import com.rjnsdev.linklift.engine.util.multiItemFileName
-import com.rjnsdev.linklift.engine.util.normalizeBatchEntryUrl
-import com.rjnsdev.linklift.engine.util.optIntOrNull
-import com.rjnsdev.linklift.engine.util.optLongOrNull
 import com.rjnsdev.linklift.engine.util.selectedPreviewItem
 import com.rjnsdev.linklift.engine.util.shouldDownloadWithMergeService
 import com.rjnsdev.linklift.engine.util.shouldRefreshUrlBeforeDownload
 import com.rjnsdev.linklift.engine.util.stripPlaylistQuery
-import com.rjnsdev.linklift.app.util.toDownloadEntry
-
-private const val INSTAGRAM_WEB_APP_ID = "936619743392459"
 
 class LinkLiftViewModel(application: Application) : AndroidViewModel(application) {
     private val appContext = application.applicationContext
-    private val okHttpClient = HttpClients.shared
-    private val cookieSource = com.rjnsdev.linklift.app.util.LinkLiftCookieSource(appContext)
-    private val pythonMediaResolver = PythonMediaResolver(appContext, cookieSource)
-    private val youTubeExtractor = YouTubeExtractor(pythonMediaResolver, cookieSource)
-    private val instagramExtractor = InstagramExtractor(okHttpClient, PythonInstagramResolver(pythonMediaResolver))
-    private val downloadStore = StructuredDownloadStore(appContext)
-    private val downloadManager: DownloadManager? = runCatching {
-        appContext.getSystemService(DownloadManager::class.java)
-    }.getOrNull()
+    private val analysis = AnalysisRepository(appContext)
+    private val settingsRepository = SettingsRepository(appContext)
+    private val downloadRepository = DownloadRepository(appContext) { defaultDownloadLocation(it) }
 
     private var analysisJob: Job? = null
     /** Active batch-download coroutine that walks the selected playlist/bulk entries. */
@@ -108,115 +70,66 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             settings = UserPreferences(
                 downloadLocation = defaultDownloadLocation(),
             ),
-            downloadServiceAvailable = downloadManager != null,
+            downloadServiceAvailable = downloadRepository.isAvailable,
         )
     )
     val uiState: StateFlow<LinkLiftUiState> = _uiState.asStateFlow()
 
-    private val screenBackStack = ArrayDeque<AppScreen>()
-    private val downloadPollWakeup = Channel<Unit>(Channel.CONFLATED)
-
+    private val navigator = ScreenNavigator()
     init {
         observePreferences()
 
         MergeJobStore.ensureLoaded(appContext)
         observeMergeJobs()
-        if (downloadManager == null) {
+        if (!downloadRepository.isAvailable) {
             _uiState.update {
-                it.copy(message = "Download service is unavailable on this device right now.")
+                it.copy(message = str(R.string.msg_download_service_unavailable_now))
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { downloadStore.migrateFromDataStoreIfNeeded(appContext.linkLiftDataStore) }
+            downloadRepository.migrateLegacyStore()
             runCatching { refreshDownloads() }
-            while (isActive) {
-                val hasActive = hasActiveDownloads()
-                val isDownloadsVisible = _uiState.value.currentScreen == AppScreen.Downloads
-
-                if (shouldPollDownloads(hasActive, isDownloadsVisible)) {
-                    runCatching { refreshDownloads() }
-                }
-
-                val currentHasActive = hasActiveDownloads()
-                val currentDownloadsVisible = _uiState.value.currentScreen == AppScreen.Downloads
-                val pollDelay = calculatePollingIntervalMs(currentHasActive, currentDownloadsVisible)
-
-                withTimeoutOrNull(pollDelay) {
-                    downloadPollWakeup.receive()
-                }
-            }
+            downloadRepository.runPollingLoop(
+                hasActiveDownloads = ::hasActiveDownloads,
+                isDownloadsVisible = { _uiState.value.currentScreen == AppScreen.Downloads },
+                refresh = ::refreshDownloads,
+            )
         }
     }
 
     private fun hasActiveDownloads(): Boolean {
-        return hasActiveDownloads(_uiState.value.downloads, MergeJobStore.snapshot())
+        return DownloadRepository.hasActiveDownloads(_uiState.value.downloads, MergeJobStore.snapshot())
+    }
+
+    /** Called from the activity's onStart: resume polling and refresh right away (#55). */
+    fun onAppForeground() {
+        downloadRepository.setAppInForeground(true)
+        // reconcileActiveJobs runs inside refreshDownloads, so it must also run on resume (#17).
+        viewModelScope.launch(Dispatchers.IO) { runCatching { refreshDownloads() } }
+    }
+
+    /** Called from the activity's onStop: stop polling while nothing is visible (#55). */
+    fun onAppBackground() {
+        downloadRepository.setAppInForeground(false)
     }
 
     private fun observeMergeJobs() {
         viewModelScope.launch {
             MergeJobStore.jobs
-                .distinctUntilChanged { old, new -> mergeJobsUiFingerprint(old) == mergeJobsUiFingerprint(new) }
+                .distinctUntilChanged { old, new -> DownloadRepository.mergeJobsUiFingerprint(old) == DownloadRepository.mergeJobsUiFingerprint(new) }
                 .collect { jobs ->
                     _uiState.update { current ->
-                        val merged = mergeDownloadsList(
+                        val merged = DownloadRepository.mergeDownloadsList(
                             base = current.downloads.filter { it.id is DownloadId.System },
                             mergeJobs = jobs.values.toList(),
                             previous = current.downloads,
                         )
                         if (merged == current.downloads) current else current.copy(downloads = merged)
                     }
-                    downloadPollWakeup.trySend(Unit)
+                    downloadRepository.wakePolling()
                 }
         }
     }
-
-    private fun mergeJobsUiFingerprint(jobs: Map<String, MergeJobRecord>): Int {
-        var fingerprint = jobs.size
-        jobs.values.forEach { job ->
-            fingerprint = 31 * fingerprint + job.id.hashCode()
-            fingerprint = 31 * fingerprint + job.state.ordinal
-            fingerprint = 31 * fingerprint + (job.progress * 100f).toInt()
-            fingerprint = 31 * fingerprint + (job.resultUri?.hashCode() ?: 0)
-            fingerprint = 31 * fingerprint + (job.errorMessage?.hashCode() ?: 0)
-        }
-        return fingerprint
-    }
-
-    private fun mergeDownloadsList(
-        base: List<DownloadEntry>,
-        mergeJobs: List<MergeJobRecord>,
-        previous: List<DownloadEntry> = emptyList(),
-    ): List<DownloadEntry> {
-        val previousById = previous.associateBy { it.id }
-        val mergeEntries = mergeJobs.map { job ->
-            val next = job.toDownloadEntry()
-            val prev = previousById[next.id]
-            if (prev != null && prev.hasSameDownloadIdentity(next)) {
-                prev.copy(
-                    description = next.description,
-                    state = next.state,
-                    progress = next.progress,
-                    downloadedBytes = next.downloadedBytes,
-                    totalBytes = next.totalBytes,
-                    localUri = next.localUri,
-                    updatedAt = next.updatedAt,
-                    subfolder = next.subfolder ?: prev.subfolder,
-                )
-            } else {
-                next
-            }
-        }
-        return (base + mergeEntries).sortedByDescending { it.updatedAt }
-    }
-
-    private fun DownloadEntry.hasSameDownloadIdentity(other: DownloadEntry): Boolean =
-        id == other.id &&
-            title == other.title &&
-            kind == other.kind &&
-            mimeType == other.mimeType &&
-            localUri == other.localUri &&
-            sourceUrl == other.sourceUrl &&
-            subfolder == other.subfolder
 
     private var engineWarmUpRequested = false
 
@@ -228,11 +141,16 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         if (engineWarmUpRequested) return
         engineWarmUpRequested = true
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { pythonMediaResolver.warmUp() }
+            runCatching { analysis.warmUp() }
                 .onSuccess { ms -> android.util.Log.i("LinkLiftPerf", "Python warm-up finished in ${ms}ms") }
                 .onFailure { android.util.Log.w("LinkLiftPerf", "Python warm-up failed", it) }
         }
     }
+
+    private fun str(@StringRes id: Int, vararg args: Any): String = appContext.getString(id, *args)
+
+    private fun plural(@PluralsRes id: Int, count: Int, vararg args: Any): String =
+        appContext.resources.getQuantityString(id, count, *args)
 
     fun onUrlChanged(value: String) {
         _uiState.update { it.copy(inputUrl = value) }
@@ -244,10 +162,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private var lastBackPressTime = 0L
-
     fun canGoBack(): Boolean {
-        return _uiState.value.currentScreen != AppScreen.Home || screenBackStack.isNotEmpty()
+        return _uiState.value.currentScreen != AppScreen.Home || !navigator.isEmpty()
     }
 
     fun handleBackPress(): Boolean {
@@ -269,23 +185,22 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 return true
             }
             AppScreen.Downloads, AppScreen.Settings -> {
-                val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
+                val targetScreen = navigator.pop()
                 _uiState.update { it.copy(currentScreen = targetScreen) }
                 return true
             }
             AppScreen.Home -> {
-                if (screenBackStack.isNotEmpty()) {
-                    val targetScreen = screenBackStack.removeLast()
-                    _uiState.update { it.copy(currentScreen = targetScreen) }
-                    return true
+                return when (val result = navigator.backFromHome()) {
+                    is ScreenNavigator.HomeBack.NavigateTo -> {
+                        _uiState.update { it.copy(currentScreen = result.screen) }
+                        true
+                    }
+                    ScreenNavigator.HomeBack.ShowExitHint -> {
+                        showToast(str(R.string.msg_press_back_again_to_exit))
+                        true
+                    }
+                    ScreenNavigator.HomeBack.Exit -> false
                 }
-                val now = System.currentTimeMillis()
-                if (now - lastBackPressTime < 2000L) {
-                    return false
-                }
-                lastBackPressTime = now
-                showToast("Press back again to exit")
-                return true
             }
         }
     }
@@ -298,17 +213,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openScreen(screen: AppScreen) {
-        val current = _uiState.value.currentScreen
-        if (current == screen) return
-        if (screen == AppScreen.Home) {
-            screenBackStack.clear()
-        } else if (current !in setOf(AppScreen.Processing, AppScreen.Preview, AppScreen.Batch)) {
-            if (screenBackStack.lastOrNull() != current) {
-                screenBackStack.addLast(current)
-            }
-        }
+        if (!navigator.open(current = _uiState.value.currentScreen, target = screen)) return
         _uiState.update { it.copy(currentScreen = screen, isFromShare = false) }
-        downloadPollWakeup.trySend(Unit)
+        downloadRepository.wakePolling()
         if (screen == AppScreen.Downloads) {
             viewModelScope.launch(Dispatchers.IO) {
                 runCatching { refreshDownloads() }
@@ -317,7 +224,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun backFromPreview() {
-        val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
+        val targetScreen = navigator.pop()
         _uiState.update {
             it.copy(
                 currentScreen = targetScreen,
@@ -327,15 +234,15 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 isFromShare = false,
             )
         }
-        downloadPollWakeup.trySend(Unit)
+        downloadRepository.wakePolling()
     }
 
     fun backFromBatch() {
         if (uiState.value.batchProgress?.isActive == true) {
-            _uiState.update { it.copy(message = "Wait for the batch to finish before going back.") }
+            _uiState.update { it.copy(message = str(R.string.msg_wait_for_batch)) }
             return
         }
-        val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
+        val targetScreen = navigator.pop()
         _uiState.update {
             it.copy(
                 currentScreen = targetScreen,
@@ -348,7 +255,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 isFromShare = false,
             )
         }
-        downloadPollWakeup.trySend(Unit)
+        downloadRepository.wakePolling()
     }
 
     fun clearMessage() {
@@ -412,15 +319,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     currentScreen = AppScreen.Home,
                     isFromShare = isFromShare,
-                    message = "Couldn't find a link in what was shared.",
+                    message = str(R.string.msg_no_link_in_share),
                 )
             }
             return true
         }
 
-        if (screenBackStack.isEmpty()) {
-            screenBackStack.addLast(AppScreen.Home)
-        }
+        navigator.seedHomeForShare()
 
         _uiState.update {
             it.copy(
@@ -428,9 +333,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 isFromShare = isFromShare,
                 inputUrl = if (urls.size == 1) urls.first() else urls.joinToString("\n"),
                 message = if (urls.size > 1) {
-                    "Received ${urls.size} links. Preparing your batch..."
+                    str(R.string.msg_received_links, urls.size)
                 } else {
-                    "Link received. Checking it now..."
+                    str(R.string.msg_link_received)
                 },
             )
         }
@@ -441,7 +346,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     fun analyzeLink() {
         val rawInput = uiState.value.inputUrl.trim()
         if (rawInput.isBlank()) {
-            _uiState.update { it.copy(message = "Paste a link to continue.") }
+            _uiState.update { it.copy(message = str(R.string.msg_paste_a_link)) }
             return
         }
         analyzeInput(rawInput = rawInput)
@@ -451,24 +356,19 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val allUrls = extractAllUrls(rawInput)
         val urls = allUrls.filter { isSupportedMediaUrl(it) }
 
-        val current = _uiState.value.currentScreen
-        if (current !in setOf(AppScreen.Processing, AppScreen.Preview, AppScreen.Batch)) {
-            if (screenBackStack.lastOrNull() != current) {
-                screenBackStack.addLast(current)
-            }
-        }
+        navigator.pushOrigin(_uiState.value.currentScreen)
 
         when {
             allUrls.isEmpty() -> {
                 _uiState.update {
-                    it.copy(message = "No valid links found in what you pasted.")
+                    it.copy(message = str(R.string.msg_no_valid_links))
                 }
             }
             urls.isEmpty() -> {
                 _uiState.update {
                     it.copy(
                         currentScreen = AppScreen.Home,
-                        message = "Only YouTube and Instagram links are supported."
+                        message = str(R.string.msg_only_supported_links)
                     )
                 }
             }
@@ -498,8 +398,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val batch = LinkBatch(
             source = BatchSource.BulkPaste,
             sourceUrl = rawInput,
-            label = "Bulk paste",
-            title = "${entries.size} links pasted",
+            label = str(R.string.batch_bulk_paste_label),
+            title = plural(R.plurals.batch_links_pasted, entries.size, entries.size),
             entries = entries,
             totalCount = urls.size,
             returnedCount = entries.size,
@@ -522,17 +422,17 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             }
 
             try {
-                val batch = inspectAsPlaylist(rawUrl)
+                val batch = analysis.resolvePlaylist(rawUrl, uiState.value.settings.playlistItemLimit.limit)
                 ensureActive()
                 val latency = SystemClock.elapsedRealtime() - startedAt
                 if (batch == null) {
                     if (isExplicitPlaylistUrl(rawUrl)) {
-                        val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
+                        val targetScreen = navigator.pop()
                         _uiState.update {
                             it.copy(
                                 currentScreen = targetScreen,
                                 analysisLatencyMs = null,
-                                message = "Unable to read that playlist. Please check the link and try again.",
+                                message = str(R.string.msg_playlist_unreadable_check),
                             )
                         }
                         return@launch
@@ -563,15 +463,15 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             } catch (error: Throwable) {
                 val needsYouTubeAuth = isYouTubeSignInNeeded(rawUrl, error.message)
 
-                val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
+                val targetScreen = navigator.pop()
                 _uiState.update {
                     it.copy(
                         currentScreen = targetScreen,
                         analysisLatencyMs = null,
-                        message = error.message ?: "Unable to read that playlist.",
+                        message = error.message ?: str(R.string.msg_playlist_unreadable),
                         showYouTubeAuthPrompt = needsYouTubeAuth,
                         youTubeAuthPromptReason = if (needsYouTubeAuth) {
-                            "YouTube playlist extraction was blocked by bot protection. Sign in with YouTube or import cookies to proceed."
+                            str(R.string.yt_auth_reason_playlist)
                         } else null,
                     )
                 }
@@ -610,7 +510,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             _uiState.update {
                 it.copy(
                     currentScreen = AppScreen.Home,
-                    message = "Only YouTube and Instagram links are supported."
+                    message = str(R.string.msg_only_supported_links)
                 )
             }
             return
@@ -629,11 +529,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             }
 
             try {
-                val preview = if (isInstagramHost(rawUrl)) {
-                    inspectInstagramLink(url = rawUrl)
-                } else {
-                    resolveWithPythonOrFallback(rawUrl)
-                }
+                val preview = analysis.resolve(rawUrl)
                 ensureActive()
                 val latency = SystemClock.elapsedRealtime() - startedAt
                 android.util.Log.i("LinkLiftPerf", "Link analysis finished in ${latency}ms")
@@ -670,16 +566,16 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             } catch (error: Throwable) {
                 val needsYouTubeAuth = isYouTubeSignInNeeded(rawUrl, error.message)
 
-                val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
+                val targetScreen = navigator.pop()
                 _uiState.update {
                     it.copy(
                         currentScreen = targetScreen,
                         preview = null,
                         analysisLatencyMs = null,
-                        message = error.message ?: "Unable to analyze that link.",
+                        message = error.message ?: str(R.string.msg_analyze_failed),
                         showYouTubeAuthPrompt = needsYouTubeAuth,
                         youTubeAuthPromptReason = if (needsYouTubeAuth) {
-                            "YouTube requires authentication or session cookies to analyze and download this video without bot blocks."
+                            str(R.string.yt_auth_reason_analyze)
                         } else null,
                     )
                 }
@@ -698,14 +594,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val job = analysisJob
         analysisJob = null
         job?.cancel()
-        val targetScreen = if (screenBackStack.isNotEmpty()) screenBackStack.removeLast() else AppScreen.Home
+        val targetScreen = navigator.pop()
         _uiState.update {
             it.copy(
                 currentScreen = targetScreen,
                 preview = null,
                 analysisStartedAt = null,
                 analysisLatencyMs = null,
-                message = "Analysis cancelled.",
+                message = str(R.string.msg_analysis_cancelled),
                 isFromShare = false,
             )
         }
@@ -714,7 +610,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     fun queueDownload() {
         val state = uiState.value
         val preview = state.preview ?: run {
-            _uiState.update { it.copy(message = "Analyze a link before downloading.") }
+            _uiState.update { it.copy(message = str(R.string.msg_analyze_before_download)) }
             return
         }
         val activeIndex = state.selectedPreviewIndex
@@ -727,13 +623,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             var refreshedItem = selectedItem
 
             if (shouldRefreshUrlBeforeDownload(sourceUrl)) {
-                _uiState.update { it.copy(message = "Refreshing download link...") }
+                _uiState.update { it.copy(message = str(R.string.msg_refreshing_link)) }
                 val newPreview = runCatching {
-                    if (isInstagramHost(sourceUrl)) {
-                        inspectInstagramLink(sourceUrl)
-                    } else {
-                        resolveWithPythonOrFallback(sourceUrl)
-                    }
+                    analysis.resolve(sourceUrl)
                 }.getOrNull()
 
                 if (newPreview != null) {
@@ -770,10 +662,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             }
 
             val resolved = resolveItemForDownload(item = finalItem, formatId = finalFormat?.formatId)
-            val manager = downloadManager ?: run {
-                _uiState.update {
-                    it.copy(message = "Download service is unavailable on this device.")
-                }
+            if (!downloadRepository.isAvailable) {
+                _uiState.update { it.copy(message = str(R.string.msg_download_service_unavailable)) }
                 return@launch
             }
 
@@ -784,7 +674,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         currentScreen = AppScreen.Downloads,
-                        message = "Skipped: ${resolved.fileName} already exists in $downloadLoc",
+                        message = str(R.string.msg_skipped_exists, resolved.fileName, downloadLoc),
                         targetSubfolder = it.settings.downloadSubfolder,
                         isFromShare = false,
                     )
@@ -800,7 +690,6 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
             runCatching {
                 enqueuePreviewItems(
-                    manager = manager,
                     sourceUrl = sourceUrl,
                     items = listOf(effectiveItem),
                     formats = listOf(finalFormat),
@@ -810,14 +699,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         currentScreen = AppScreen.Downloads,
-                        message = "Download queued in $downloadLoc",
+                        message = str(R.string.msg_download_queued, downloadLoc),
                         targetSubfolder = it.settings.downloadSubfolder,
                         isFromShare = false,
                     )
                 }
             }.onFailure { error ->
                 _uiState.update {
-                    it.copy(message = error.message ?: "Unable to start the download.")
+                    it.copy(message = error.message ?: str(R.string.msg_start_download_failed))
                 }
             }
         }
@@ -846,7 +735,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             _uiState.update {
                 it.copy(
                     currentScreen = AppScreen.Downloads,
-                    message = "Skipped: $outputFileName already exists in $downloadLoc",
+                    message = str(R.string.msg_skipped_exists, outputFileName, downloadLoc),
                     targetSubfolder = it.settings.downloadSubfolder,
                     isFromShare = false,
                 )
@@ -855,7 +744,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
 
         val effectiveOutputFileName = (resolution as? FileConflictResolution.Proceed)?.fileName ?: outputFileName
-        val formatLabel = if (isMp3Requested) "MP3 audio" else format.label
+        val formatLabel = if (isMp3Requested) str(R.string.format_mp3_audio) else format.label
         val videoUrl = if (format.isAudioOnly) "" else format.mediaUrl
         val audioUrl = audioFormat?.mediaUrl ?: (if (format.isAudioOnly) format.mediaUrl else "")
 
@@ -910,7 +799,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             _uiState.update {
                 it.copy(
                     currentScreen = AppScreen.Downloads,
-                    message = "Cannot download: No playable media stream found.",
+                    message = str(R.string.msg_no_playable_stream),
                     targetSubfolder = it.settings.downloadSubfolder,
                     isFromShare = false,
                 )
@@ -921,16 +810,16 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         MergeDownloadService.enqueue(context = appContext, request = request)
 
         val actionLabel = if (isMp3Requested && !format.ext.equals("mp3", ignoreCase = true)) {
-            "Converting"
+            str(R.string.action_converting)
         } else if (format.requiresMerge) {
-            "Merging"
+            str(R.string.action_merging)
         } else {
-            "Downloading"
+            str(R.string.action_downloading)
         }
         _uiState.update {
             it.copy(
                 currentScreen = AppScreen.Downloads,
-                message = "$actionLabel $formatLabel • saving to $downloadLoc",
+                message = str(R.string.msg_action_saving_to, actionLabel, formatLabel, downloadLoc),
                 targetSubfolder = it.settings.downloadSubfolder,
                 isFromShare = false,
             )
@@ -939,13 +828,11 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
     fun queueAllDownloads() {
         val preview = uiState.value.preview ?: run {
-            _uiState.update { it.copy(message = "Analyze a link before downloading.") }
+            _uiState.update { it.copy(message = str(R.string.msg_analyze_before_download)) }
             return
         }
-        val manager = downloadManager ?: run {
-            _uiState.update {
-                it.copy(message = "Download service is unavailable on this device.")
-            }
+        if (!downloadRepository.isAvailable) {
+            _uiState.update { it.copy(message = str(R.string.msg_download_service_unavailable)) }
             return
         }
         if (preview.items.size <= 1) {
@@ -953,68 +840,70 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
+        // Captured on the click; enqueueMergeJob resets targetSubfolder after the first item.
         val state = uiState.value
         val currentTarget = state.targetSubfolder.takeIf { it.isNotBlank() } ?: state.settings.downloadSubfolder
-        val downloadLoc = defaultDownloadLocation(currentTarget)
-        val selectedIndices = state.selectedItemIndices
-            .filter { it in preview.items.indices }
-            .toSortedSet()
-        val indices = if (selectedIndices.isEmpty()) preview.items.indices.toList() else selectedIndices.toList()
-
-        data class StandardQueue(val item: PreviewMediaItem, val format: MediaFormat?)
-        data class MergeQueue(val item: PreviewMediaItem, val format: MediaFormat)
-
-        val standard = mutableListOf<StandardQueue>()
-        val merges = mutableListOf<MergeQueue>()
-        indices.forEach { idx ->
-            val item = preview.items.getOrNull(idx) ?: return@forEach
-            val formatId = state.selectedFormatIdsByItem[idx]
-            val format = item.formats.firstOrNull { it.formatId == formatId }
-            val useMerge = format != null && shouldDownloadWithMergeService(
-                format = format,
-                sourceUrl = preview.sourceUrl,
-                audioPref = state.settings.preferredAudioFormat,
-            )
-            if (useMerge) {
-                merges += MergeQueue(item, format)
-            } else {
-                standard += StandardQueue(
-                    item = resolveItemForDownload(item, formatId),
-                    format = format,
-                )
-            }
-        }
-
-        if (standard.isEmpty() && merges.isEmpty()) {
-            _uiState.update { it.copy(message = "Select at least one item to download.") }
-            return
-        }
-
-        merges.forEach { (item, format) ->
-            enqueueMergeJob(
-                sourceUrl = preview.sourceUrl,
-                item = item,
-                format = format,
-                subfolder = currentTarget,
-            )
-        }
-
-        if (standard.isEmpty()) {
-            _uiState.update {
-                it.copy(
-                    currentScreen = AppScreen.Downloads,
-                    message = "Merging ${merges.size} item${if (merges.size == 1) "" else "s"} • saving to $downloadLoc",
-                    targetSubfolder = it.settings.downloadSubfolder,
-                    isFromShare = false,
-                )
-            }
-            return
-        }
-
+        // Conflict resolution queries MediaStore (up to 1000 queries per file for Rename), so the
+        // whole fan-out runs on IO, as queueDownload() does (#45).
         viewModelScope.launch(Dispatchers.IO) {
+            val downloadLoc = defaultDownloadLocation(currentTarget)
+            val selectedIndices = state.selectedItemIndices
+                .filter { it in preview.items.indices }
+                .toSortedSet()
+            val indices = if (selectedIndices.isEmpty()) preview.items.indices.toList() else selectedIndices.toList()
+
+            data class StandardQueue(val item: PreviewMediaItem, val format: MediaFormat?)
+            data class MergeQueue(val item: PreviewMediaItem, val format: MediaFormat)
+
+            val standard = mutableListOf<StandardQueue>()
+            val merges = mutableListOf<MergeQueue>()
+            indices.forEach { idx ->
+                val item = preview.items.getOrNull(idx) ?: return@forEach
+                val formatId = state.selectedFormatIdsByItem[idx]
+                val format = item.formats.firstOrNull { it.formatId == formatId }
+                val useMerge = format != null && shouldDownloadWithMergeService(
+                    format = format,
+                    sourceUrl = preview.sourceUrl,
+                    audioPref = state.settings.preferredAudioFormat,
+                )
+                if (useMerge) {
+                    merges += MergeQueue(item, format)
+                } else {
+                    standard += StandardQueue(
+                        item = resolveItemForDownload(item, formatId),
+                        format = format,
+                    )
+                }
+            }
+
+            if (standard.isEmpty() && merges.isEmpty()) {
+                _uiState.update { it.copy(message = str(R.string.msg_select_at_least_one)) }
+                return@launch
+            }
+
+            merges.forEach { (item, format) ->
+                enqueueMergeJob(
+                    sourceUrl = preview.sourceUrl,
+                    item = item,
+                    format = format,
+                    subfolder = currentTarget,
+                )
+            }
+
+            if (standard.isEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        currentScreen = AppScreen.Downloads,
+                        message = plural(R.plurals.msg_merging_items, merges.size, merges.size, downloadLoc),
+                        targetSubfolder = it.settings.downloadSubfolder,
+                        isFromShare = false,
+                    )
+                }
+                return@launch
+            }
+
             runCatching {
                 enqueuePreviewItems(
-                    manager = manager,
                     sourceUrl = preview.sourceUrl,
                     items = standard.map { it.item },
                     formats = standard.map { it.format },
@@ -1025,14 +914,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         currentScreen = AppScreen.Downloads,
-                        message = "$totalQueued download${if (totalQueued == 1) "" else "s"} queued in $downloadLoc",
+                        message = plural(R.plurals.msg_downloads_queued, totalQueued, totalQueued, downloadLoc),
                         targetSubfolder = it.settings.downloadSubfolder,
                         isFromShare = false,
                     )
                 }
             }.onFailure { error ->
                 _uiState.update {
-                    it.copy(message = error.message ?: "Unable to start all downloads.")
+                    it.copy(message = error.message ?: str(R.string.msg_start_all_failed))
                 }
             }
         }
@@ -1168,9 +1057,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 pendingBatchDownloadAfterQuality = false,
                 isFromShare = false,
                 message = if (total > 0) {
-                    "Batch cancelled after $processed of $total. Already-queued downloads continue."
+                    str(R.string.msg_batch_cancelled_after, processed, total)
                 } else {
-                    "Batch cancelled."
+                    str(R.string.msg_batch_cancelled)
                 },
             )
         }
@@ -1179,17 +1068,15 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     fun downloadSelectedBatchEntries() {
         val state = uiState.value
         val batch = state.batch ?: run {
-            _uiState.update { it.copy(message = "No batch ready to download.") }
+            _uiState.update { it.copy(message = str(R.string.msg_no_batch)) }
             return
         }
-        val manager = downloadManager ?: run {
-            _uiState.update {
-                it.copy(message = "Download service is unavailable on this device.")
-            }
+        if (!downloadRepository.isAvailable) {
+            _uiState.update { it.copy(message = str(R.string.msg_download_service_unavailable)) }
             return
         }
         if (state.batchProgress?.isActive == true) {
-            _uiState.update { it.copy(message = "Batch download is already in progress.") }
+            _uiState.update { it.copy(message = str(R.string.msg_batch_in_progress)) }
             return
         }
 
@@ -1197,7 +1084,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             .sorted()
             .mapNotNull { batch.entries.getOrNull(it) }
         if (selectedEntries.isEmpty()) {
-            _uiState.update { it.copy(message = "Select at least one item to download.") }
+            _uiState.update { it.copy(message = str(R.string.msg_select_at_least_one)) }
             return
         }
 
@@ -1263,7 +1150,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                                         processed = index + 1,
                                         succeeded = succeeded,
                                         failed = failed,
-                                        currentTitle = "${entry.title} (already exists, skipped)",
+                                        currentTitle = str(R.string.batch_entry_skipped_exists, entry.title),
                                     ),
                                 )
                             }
@@ -1286,11 +1173,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                     }
 
                     val previewResult = runCatching {
-                        if (isInstagramHost(entry.sourceUrl)) {
-                            inspectInstagramLink(url = entry.sourceUrl)
-                        } else {
-                            resolveWithPythonOrFallback(entry.sourceUrl)
-                        }
+                        analysis.resolve(entry.sourceUrl)
                     }.getOrNull()
                     ensureActive()
 
@@ -1349,7 +1232,6 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                             val resolved = resolveItemForDownload(primary, chosen?.formatId)
                             runCatching {
                                 enqueuePreviewItems(
-                                    manager = manager,
                                     sourceUrl = entry.sourceUrl,
                                     items = listOf(resolved),
                                     formats = listOf(chosen),
@@ -1387,10 +1269,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             batchProcessingJob = null
             val batchMsg = buildString {
                 val queued = (succeeded - skipped).coerceAtLeast(0)
-                append("Queued $queued of ${selectedEntries.size}")
-                if (skipped > 0) append(" • $skipped skipped (already exist)")
-                if (failed > 0) append(" • $failed failed")
-                append(" • Saved to $batchLocation")
+                append(str(R.string.batch_summary_queued, queued, selectedEntries.size))
+                if (skipped > 0) append(str(R.string.batch_summary_skipped, skipped))
+                if (failed > 0) append(str(R.string.batch_summary_failed, failed))
+                append(str(R.string.batch_summary_saved_to, batchLocation))
             }
             _uiState.update {
                 it.copy(
@@ -1407,11 +1289,6 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 )
             }
         }
-    }
-
-    private suspend fun inspectAsPlaylist(rawUrl: String): LinkBatch? {
-        val limit = uiState.value.settings.playlistItemLimit.limit
-        return withResolutionDeadline(RESOLUTION_TIMEOUT_MS) { youTubeExtractor.resolvePlaylist(rawUrl, limit) }
     }
 
     private fun resolveItemForDownload(
@@ -1485,7 +1362,6 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     }
 
     private suspend fun enqueuePreviewItems(
-        manager: DownloadManager,
         sourceUrl: String,
         items: List<PreviewMediaItem>,
         formats: List<MediaFormat?> = emptyList(),
@@ -1498,7 +1374,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             val conflictPolicy = uiState.value.settings.fileConflictBehavior
             val resolution = FileConflictResolver.resolve(appContext, item.fileName, cleanSubfolder, conflictPolicy, LinkLiftDownloadFolder)
             if (resolution is FileConflictResolution.Skip) {
-                showToast("Skipped ${item.title} (already exists)")
+                showToast(str(R.string.msg_skipped_item_exists, item.title))
                 return@forEachIndexed
             }
             if (resolution is FileConflictResolution.Replace) {
@@ -1510,150 +1386,67 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             }
 
             val effectiveFileName = (resolution as? FileConflictResolution.Proceed)?.fileName ?: item.fileName
-            val destinationSubpath = if (cleanSubfolder.isBlank()) {
-                "LinkLift/$effectiveFileName"
-            } else {
-                "LinkLift/$cleanSubfolder/$effectiveFileName"
-            }
-            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
-                runCatching {
-                    @Suppress("DEPRECATION")
-                    val publicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                    val baseDir = File(publicDir, "LinkLift")
-                    val targetDir = if (cleanSubfolder.isBlank()) baseDir else File(baseDir, cleanSubfolder)
-                    if (!targetDir.exists()) {
-                        targetDir.mkdirs()
-                    }
-                }
-            }
-            val request = DownloadManager.Request(Uri.parse(item.resolvedUrl))
-                .setTitle(item.title)
-                .setDescription(
-                    if (items.size > 1) {
-                        "${item.description} • Item ${index + 1} of ${items.size}"
-                    } else {
-                        item.description
-                    }
-                )
-                .setMimeType(item.mimeType)
-                .setNotificationVisibility(
-                    if (uiState.value.settings.completionNotifications) {
-                        DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
-                    } else {
-                        DownloadManager.Request.VISIBILITY_VISIBLE
-                    }
-                )
-                .setAllowedOverMetered(!uiState.value.settings.wifiOnly)
-                .setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS,
-                    destinationSubpath,
-                )
-
-            // addRequestHeader appends, so forward everything except the User-Agent and add
-            // exactly one (previously an extractor UA was sent twice).
-            val headers = formats.getOrNull(index)?.httpHeaders.orEmpty()
-            MediaRequestHeaders.forwardable(item.resolvedUrl, headers).forEach { (name, value) ->
-                runCatching { request.addRequestHeader(name, value) }
-            }
-            runCatching { request.addRequestHeader("User-Agent", MediaRequestHeaders.userAgent(headers)) }
-
-            val downloadId = manager.enqueue(request)
-            rememberTrackedDownload(
-                downloadId = downloadId,
+            downloadRepository.enqueueSystemDownload(
                 sourceUrl = sourceUrl,
-                subfolder = cleanSubfolder,
+                item = item,
+                description = if (items.size > 1) {
+                    str(R.string.download_item_n_of_m, item.description, index + 1, items.size)
+                } else {
+                    item.description
+                },
+                fileName = effectiveFileName,
+                cleanSubfolder = cleanSubfolder,
+                headers = formats.getOrNull(index)?.httpHeaders.orEmpty(),
+                notifyOnCompletion = uiState.value.settings.completionNotifications,
+                wifiOnly = uiState.value.settings.wifiOnly,
             )
         }
         refreshDownloads()
-        downloadPollWakeup.trySend(Unit)
+        downloadRepository.wakePolling()
     }
 
     fun updateWifiOnly(enabled: Boolean) {
-        viewModelScope.launch {
-            appContext.linkLiftDataStore.edit { prefs ->
-                prefs[PreferenceKeys.wifiOnly] = enabled
-            }
-        }
+        viewModelScope.launch { settingsRepository.setWifiOnly(enabled) }
     }
 
     fun updateCompletionNotifications(enabled: Boolean) {
-        viewModelScope.launch {
-            appContext.linkLiftDataStore.edit { prefs ->
-                prefs[PreferenceKeys.completionNotifications] = enabled
-            }
-        }
+        viewModelScope.launch { settingsRepository.setCompletionNotifications(enabled) }
     }
 
     fun updatePreferredQuality(preset: QualityPreset) {
-        viewModelScope.launch {
-            appContext.linkLiftDataStore.edit { prefs ->
-                prefs[PreferenceKeys.preferredQuality] = preset.storageKey
-            }
-        }
+        viewModelScope.launch { settingsRepository.setPreferredQuality(preset) }
     }
 
     fun updatePreferredVideoFormat(format: VideoFormatPreference) {
-        viewModelScope.launch {
-            appContext.linkLiftDataStore.edit { prefs ->
-                prefs[PreferenceKeys.preferredVideoFormat] = format.storageKey
-            }
-        }
+        viewModelScope.launch { settingsRepository.setPreferredVideoFormat(format) }
     }
 
     fun updatePreferredAudioFormat(format: AudioFormatPreference) {
-        viewModelScope.launch {
-            appContext.linkLiftDataStore.edit { prefs ->
-                prefs[PreferenceKeys.preferredAudioFormat] = format.storageKey
-            }
-        }
+        viewModelScope.launch { settingsRepository.setPreferredAudioFormat(format) }
     }
 
     fun updateOnlineVideoPreview(enabled: Boolean) {
-        viewModelScope.launch {
-            appContext.linkLiftDataStore.edit { prefs ->
-                prefs[PreferenceKeys.enableOnlineVideoPreview] = enabled
-            }
-        }
+        viewModelScope.launch { settingsRepository.setOnlineVideoPreview(enabled) }
     }
 
     fun updateFileConflictBehavior(behavior: FileConflictBehavior) {
-        viewModelScope.launch {
-            appContext.linkLiftDataStore.edit { prefs ->
-                prefs[PreferenceKeys.fileConflictBehavior] = behavior.storageKey
-            }
-        }
+        viewModelScope.launch { settingsRepository.setFileConflictBehavior(behavior) }
     }
 
     fun updateDownloadSubtitles(enabled: Boolean) {
-        viewModelScope.launch {
-            appContext.linkLiftDataStore.edit { prefs ->
-                prefs[PreferenceKeys.downloadSubtitles] = enabled
-            }
-        }
+        viewModelScope.launch { settingsRepository.setDownloadSubtitles(enabled) }
     }
 
     fun updateDownloadThumbnails(enabled: Boolean) {
-        viewModelScope.launch {
-            appContext.linkLiftDataStore.edit { prefs ->
-                prefs[PreferenceKeys.downloadThumbnails] = enabled
-            }
-        }
+        viewModelScope.launch { settingsRepository.setDownloadThumbnails(enabled) }
     }
 
     fun updateDownloadDescriptions(enabled: Boolean) {
-        viewModelScope.launch {
-            appContext.linkLiftDataStore.edit { prefs ->
-                prefs[PreferenceKeys.downloadDescriptions] = enabled
-            }
-        }
+        viewModelScope.launch { settingsRepository.setDownloadDescriptions(enabled) }
     }
 
     fun updatePlaylistItemLimit(limit: PlaylistItemLimit) {
-        viewModelScope.launch {
-            appContext.linkLiftDataStore.edit { prefs ->
-                prefs[PreferenceKeys.playlistItemLimit] = limit.storageKey
-            }
-        }
+        viewModelScope.launch { settingsRepository.setPlaylistItemLimit(limit) }
     }
 
     fun setTargetSubfolder(subfolder: String) {
@@ -1662,42 +1455,18 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
     fun updateDefaultSubfolder(subfolder: String) {
         val clean = MergeDownloadService.sanitizeSubfolder(subfolder)
-        viewModelScope.launch {
-            appContext.linkLiftDataStore.edit { prefs ->
-                prefs[PreferenceKeys.downloadSubfolder] = clean
-                if (clean.isNotBlank()) {
-                    val existing = prefs[PreferenceKeys.customSubfolders]?.toMutableSet() ?: mutableSetOf()
-                    existing.add(clean)
-                    prefs[PreferenceKeys.customSubfolders] = existing
-                }
-            }
-        }
+        viewModelScope.launch { settingsRepository.setDefaultSubfolder(clean) }
     }
 
     fun addCustomSubfolder(subfolder: String) {
         val clean = MergeDownloadService.sanitizeSubfolder(subfolder)
         if (clean.isBlank()) return
-        viewModelScope.launch {
-            appContext.linkLiftDataStore.edit { prefs ->
-                val existing = prefs[PreferenceKeys.customSubfolders]?.toMutableSet() ?: mutableSetOf()
-                existing.add(clean)
-                prefs[PreferenceKeys.customSubfolders] = existing
-            }
-        }
+        viewModelScope.launch { settingsRepository.addCustomSubfolder(clean) }
     }
 
     fun removeCustomSubfolder(subfolder: String) {
         val clean = MergeDownloadService.sanitizeSubfolder(subfolder)
-        viewModelScope.launch {
-            appContext.linkLiftDataStore.edit { prefs ->
-                val existing = prefs[PreferenceKeys.customSubfolders]?.toMutableSet() ?: mutableSetOf()
-                existing.remove(clean)
-                prefs[PreferenceKeys.customSubfolders] = existing
-                if (prefs[PreferenceKeys.downloadSubfolder] == clean) {
-                    prefs[PreferenceKeys.downloadSubfolder] = ""
-                }
-            }
-        }
+        viewModelScope.launch { settingsRepository.removeCustomSubfolder(clean) }
     }
 
     fun onSettingsEvent(
@@ -1725,7 +1494,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 if (clipText.isNotBlank()) {
                     importCookiesFromText(clipText)
                 } else {
-                    showMessage("Clipboard is empty")
+                    showMessage(str(R.string.msg_clipboard_empty))
                 }
             }
             SettingsEvent.ClearYouTubeCookies -> clearYouTubeCookies()
@@ -1751,13 +1520,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 MergeJobStore.remove(appContext, setOf(downloadId.jobId))
             }
             is DownloadId.System -> {
-                runCatching { downloadManager?.remove(downloadId.id) }
-                downloadStore.remove(downloadId.id)
-                appContext.linkLiftDataStore.edit { prefs ->
-                    val currentIds = prefs[PreferenceKeys.downloadIds]?.toMutableSet() ?: mutableSetOf()
-                    currentIds.remove(downloadId.id.toString())
-                    prefs[PreferenceKeys.downloadIds] = currentIds
-                }
+                downloadRepository.removeSystemDownload(downloadId.id)
             }
         }
     }
@@ -1766,8 +1529,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             removeDownloadEntrySilently(downloadId)
             refreshDownloads()
-            downloadPollWakeup.trySend(Unit)
-            _uiState.update { it.copy(message = "Download cancelled.") }
+            downloadRepository.wakePolling()
+            _uiState.update { it.copy(message = str(R.string.msg_download_cancelled)) }
         }
     }
 
@@ -1775,7 +1538,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val sourceUrl = download.sourceUrl
         if (sourceUrl.isNullOrBlank()) {
             _uiState.update {
-                it.copy(message = "Cannot retry: Original source URL is unavailable for this download.")
+                it.copy(message = str(R.string.msg_retry_no_source))
             }
             return
         }
@@ -1787,7 +1550,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(
                 retryingDownloadIds = it.retryingDownloadIds + download.id,
-                message = "Retrying download for ${download.title}...",
+                message = str(R.string.msg_retrying_download, download.title),
             )
         }
 
@@ -1801,14 +1564,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             it.state == DownloadState.Failed && !it.sourceUrl.isNullOrBlank()
         }
         if (failed.isEmpty()) {
-            _uiState.update { it.copy(message = "No failed downloads to retry.") }
+            _uiState.update { it.copy(message = str(R.string.msg_no_failed_to_retry)) }
             return
         }
         val failedIds = failed.map { it.id }.toSet()
         _uiState.update {
             it.copy(
                 retryingDownloadIds = it.retryingDownloadIds + failedIds,
-                message = "Retrying ${failed.size} failed download${if (failed.size == 1) "" else "s"}...",
+                message = plural(R.plurals.msg_retrying_failed, failed.size, failed.size),
             )
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -1823,14 +1586,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             it.id in selectedIds && it.state == DownloadState.Failed && !it.sourceUrl.isNullOrBlank()
         }
         if (failed.isEmpty()) {
-            _uiState.update { it.copy(message = "No failed downloads selected.") }
+            _uiState.update { it.copy(message = str(R.string.msg_no_failed_selected)) }
             return
         }
         val failedIds = failed.map { it.id }.toSet()
         _uiState.update {
             it.copy(
                 retryingDownloadIds = it.retryingDownloadIds + failedIds,
-                message = "Retrying ${failed.size} failed download${if (failed.size == 1) "" else "s"}...",
+                message = plural(R.plurals.msg_retrying_failed, failed.size, failed.size),
             )
         }
         viewModelScope.launch(Dispatchers.IO) {
@@ -1848,12 +1611,12 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     private fun reportRetryWithoutPlayableStream(sourceUrl: String, download: DownloadEntry, subfolder: String) {
         if (isYouTubeUrl(sourceUrl) && !CookieHelper.hasValidCookies(appContext)) {
             promptYouTubeAuth(
-                reason = "YouTube requires authentication to download this video.",
+                reason = str(R.string.yt_auth_reason_download),
                 retryDownload = download.copy(subfolder = subfolder),
             )
-            _uiState.update { it.copy(message = "Sign in to YouTube to retry this download.") }
+            _uiState.update { it.copy(message = str(R.string.msg_sign_in_to_retry)) }
         } else {
-            _uiState.update { it.copy(message = "Cannot retry download: No playable media stream found.") }
+            _uiState.update { it.copy(message = str(R.string.msg_retry_no_playable_stream)) }
         }
     }
 
@@ -1865,7 +1628,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 is DownloadId.System -> null
             })?.takeIf { it.isNotBlank() }
             ?: MergeJobStore.snapshot().values.firstOrNull { it.sourceUrl == sourceUrl }?.subfolder?.takeIf { it.isNotBlank() }
-            ?: readTrackedSubfolders()[(download.id as? DownloadId.System)?.id]?.takeIf { it.isNotBlank() }
+            ?: downloadRepository.trackedSubfolders()[(download.id as? DownloadId.System)?.id]?.takeIf { it.isNotBlank() }
             ?: extractSubfolderFromUriString(download.localUri)
             ?: uiState.value.targetSubfolder.takeIf { it.isNotBlank() }
             ?: uiState.value.settings.downloadSubfolder
@@ -1873,18 +1636,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
         try {
             val previewResult = runCatching {
-                if (isInstagramHost(sourceUrl)) {
-                    inspectInstagramLink(url = sourceUrl)
-                } else {
-                    resolveWithPythonOrFallback(sourceUrl)
-                }
+                analysis.resolve(sourceUrl)
             }.getOrElse { error ->
                 val errorMsg = error.message.orEmpty()
                 val isYt = isYouTubeUrl(sourceUrl)
                 val hasCookies = CookieHelper.hasValidCookies(appContext)
                 if (isYouTubeAuthRequired(isYt, hasCookies, errorMsg) || (isYt && !hasCookies)) {
                     promptYouTubeAuth(
-                        reason = "YouTube requires authentication to download this video: $errorMsg",
+                        reason = str(R.string.yt_auth_reason_download_error, errorMsg),
                         retryDownload = download.copy(subfolder = resolvedSubfolder),
                     )
                 }
@@ -1892,7 +1651,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             }
 
             val primary = previewResult.items.firstOrNull()
-                ?: throw IllegalArgumentException("No media streams found to download.")
+                ?: throw IllegalArgumentException(str(R.string.msg_no_media_streams))
 
             val preferAudioOnly = download.kind == MediaKind.Audio
             val preset = if (preferAudioOnly) {
@@ -1937,7 +1696,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         currentScreen = AppScreen.Downloads,
-                        message = "Download restarted in $downloadLoc",
+                        message = str(R.string.msg_download_restarted, downloadLoc),
                     )
                 }
             } else {
@@ -1948,15 +1707,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                     return
                 }
 
-                val manager = downloadManager ?: run {
-                    _uiState.update { it.copy(message = "Download service is unavailable.") }
+                if (!downloadRepository.isAvailable) {
+                    _uiState.update { it.copy(message = str(R.string.msg_download_service_unavailable_short)) }
                     return
                 }
                 // Remove the old failed download entry once resolved successfully
                 removeDownloadEntrySilently(download.id)
 
                 enqueuePreviewItems(
-                    manager = manager,
                     sourceUrl = sourceUrl,
                     items = listOf(resolved),
                     formats = listOf(chosen),
@@ -1965,14 +1723,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         currentScreen = AppScreen.Downloads,
-                        message = "Download restarted in $downloadLoc",
+                        message = str(R.string.msg_download_restarted, downloadLoc),
                     )
                 }
             }
             refreshDownloads()
         } catch (e: Exception) {
             _uiState.update {
-                it.copy(message = e.message ?: "Failed to restart download.")
+                it.copy(message = e.message ?: str(R.string.msg_restart_failed))
             }
         } finally {
             _uiState.update {
@@ -1987,70 +1745,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val mergeJobIds = downloadIds.filterIsInstance<DownloadId.Merge>().map { it.jobId }.toSet()
         val systemIds = downloadIds.filterIsInstance<DownloadId.System>().map { it.id }.toSet()
         viewModelScope.launch(Dispatchers.IO) {
-            if (systemIds.isNotEmpty()) {
-                if (deleteFiles) {
-                    systemIds.forEach { id ->
-                        val entry = currentDownloads[DownloadId.System(id)]
-                        val (rawLocalUri, mediaProviderUri) = runCatching {
-                            val q = DownloadManager.Query().setFilterById(id)
-                            downloadManager?.query(q)?.use { cursor ->
-                                if (cursor.moveToFirst()) {
-                                    val col = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
-                                    val raw = if (col >= 0) cursor.getString(col) else null
-                                    val mediaCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                        cursor.getColumnIndex(DownloadManager.COLUMN_MEDIAPROVIDER_URI)
-                                    } else -1
-                                    val media = if (mediaCol >= 0) cursor.getString(mediaCol) else null
-                                    Pair(raw, media)
-                                } else null
-                            }
-                        }.getOrNull() ?: Pair(null, null)
-
-                        var deleted = false
-                        if (!rawLocalUri.isNullOrBlank()) {
-                            deleted = deleteDownloadedPhysicalFile(appContext, rawLocalUri)
-                        }
-                        if (!mediaProviderUri.isNullOrBlank()) {
-                            val mediaDeleted = deleteDownloadedPhysicalFile(appContext, mediaProviderUri)
-                            deleted = deleted || mediaDeleted
-                        }
-                        if (!deleted && !entry?.localUri.isNullOrBlank()) {
-                            deleteDownloadedPhysicalFile(appContext, entry?.localUri)
-                        }
-                        runCatching { downloadManager?.remove(id) }
-                    }
-                }
-                downloadStore.remove(systemIds)
-                appContext.linkLiftDataStore.edit { prefs ->
-                    val currentIds = prefs[PreferenceKeys.downloadIds]?.toMutableSet() ?: mutableSetOf()
-                    currentIds.removeAll(systemIds.map(Long::toString).toSet())
-                    prefs[PreferenceKeys.downloadIds] = currentIds
-                }
-            }
+            downloadRepository.deleteSystemDownloads(systemIds, currentDownloads, deleteFiles)
             if (mergeJobIds.isNotEmpty()) {
                 val snapshot = MergeJobStore.snapshot()
                 val toRemove = snapshot.filterKeys { it in mergeJobIds }
                 if (toRemove.isNotEmpty()) {
                     if (deleteFiles) {
-                        toRemove.values.forEach { jobRecord ->
-                            val entry = currentDownloads[DownloadId.Merge(jobRecord.id)]
-                            val uriToDelete = jobRecord.resultUri ?: entry?.localUri
-                            var deleted = false
-                            if (!uriToDelete.isNullOrBlank()) {
-                                deleted = deleteDownloadedPhysicalFile(appContext, uriToDelete)
-                            }
-                            if (!deleted && jobRecord.state == MergeJobState.Completed) {
-                                val clean = MergeDownloadService.sanitizeSubfolder(jobRecord.subfolder)
-                                @Suppress("DEPRECATION")
-                                val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                                val baseDir = File(dir, "LinkLift")
-                                val targetDir = if (clean.isBlank()) baseDir else File(baseDir, clean)
-                                val fallbackFile = File(targetDir, jobRecord.outputFileName)
-                                if (fallbackFile.exists()) {
-                                    deleteDownloadedPhysicalFile(appContext, fallbackFile.absolutePath)
-                                }
-                            }
-                        }
+                        downloadRepository.deleteMergeJobFiles(toRemove.values, currentDownloads)
                     }
                     toRemove.keys.forEach { MergeDownloadService.cancel(appContext, it) }
                     MergeJobStore.remove(appContext, toRemove.keys)
@@ -2060,9 +1761,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             _uiState.update {
                 it.copy(
                     message = if (deleteFiles) {
-                        "Deleted ${downloadIds.size} file${if (downloadIds.size == 1) "" else "s"} from storage."
+                        plural(R.plurals.msg_deleted_files, downloadIds.size, downloadIds.size)
                     } else {
-                        "Removed ${downloadIds.size} tracked item${if (downloadIds.size == 1) "" else "s"}. Files remain in ${defaultDownloadLocation()}."
+                        plural(R.plurals.msg_removed_tracked, downloadIds.size, downloadIds.size, defaultDownloadLocation())
                     },
                 )
             }
@@ -2077,7 +1778,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         if (sourceUrl.isNullOrBlank()) {
             _uiState.update {
                 it.copy(
-                    message = "This file is no longer on your device, and LinkLift doesn't have the original link to regenerate it.",
+                    message = str(R.string.msg_cannot_regenerate),
                 )
             }
             return
@@ -2089,570 +1790,29 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
     private fun observePreferences() {
         viewModelScope.launch {
-            appContext.linkLiftDataStore.data
-                .catch { emit(emptyPreferences()) }
-                .map { prefs ->
-                    val subfolder = prefs[PreferenceKeys.downloadSubfolder].orEmpty()
-                    val customFolders = prefs[PreferenceKeys.customSubfolders].orEmpty()
-                    UserPreferences(
-                        wifiOnly = prefs[PreferenceKeys.wifiOnly] ?: false,
-                        completionNotifications = prefs[PreferenceKeys.completionNotifications] ?: true,
-                        preferredQuality = QualityPreset.fromStorageKey(prefs[PreferenceKeys.preferredQuality]),
-                        preferredVideoFormat = VideoFormatPreference.fromStorageKey(prefs[PreferenceKeys.preferredVideoFormat]),
-                        preferredAudioFormat = AudioFormatPreference.fromStorageKey(prefs[PreferenceKeys.preferredAudioFormat]),
-                        enableOnlineVideoPreview = prefs[PreferenceKeys.enableOnlineVideoPreview] ?: true,
-                        downloadLocation = defaultDownloadLocation(subfolder),
-                        downloadSubfolder = subfolder,
-                        customSubfolders = customFolders,
-                        hasYouTubeCookies = CookieHelper.hasValidCookies(appContext),
-                        youtubeCookiesLastModified = CookieHelper.getCookiesLastModified(appContext),
-                        fileConflictBehavior = FileConflictBehavior.fromStorageKey(prefs[PreferenceKeys.fileConflictBehavior]),
-                        downloadSubtitles = prefs[PreferenceKeys.downloadSubtitles] ?: false,
-                        downloadThumbnails = prefs[PreferenceKeys.downloadThumbnails] ?: false,
-                        downloadDescriptions = prefs[PreferenceKeys.downloadDescriptions] ?: false,
-                        playlistItemLimit = PlaylistItemLimit.fromStorageKey(prefs[PreferenceKeys.playlistItemLimit]),
+            settingsRepository.settings.collect { settings ->
+                _uiState.update { state ->
+                    state.copy(
+                        settings = settings,
+                        targetSubfolder = if (state.targetSubfolder.isBlank()) settings.downloadSubfolder else state.targetSubfolder,
                     )
                 }
-                // The mapping reads the cookie file (CookieHelper); keep it off the main thread.
-                .flowOn(Dispatchers.IO)
-                .collect { settings ->
-                    _uiState.update { state ->
-                        state.copy(
-                            settings = settings,
-                            targetSubfolder = if (state.targetSubfolder.isBlank()) settings.downloadSubfolder else state.targetSubfolder,
-                        )
-                    }
-                }
-        }
-    }
-
-    private suspend fun inspectMediaUrl(url: String): MediaPreview {
-        require(URLUtil.isNetworkUrl(url)) {
-            "Paste a valid link to continue."
-        }
-
-        val response = fetchHeaders(url)
-        response.use { result ->
-            val finalUrl = result.request.url.toString()
-            val mimeType = result.header("Content-Type")?.substringBefore(";").orEmpty()
-            val kind = MediaKind.fromMimeType(mimeType, finalUrl)
-
-            if (kind != MediaKind.Unknown) {
-                val sizeFromHeader = result.header("Content-Length")?.toLongOrNull()
-                    ?.takeIf { it > 0L }
-                return buildMediaPreview(
-                    sourceUrl = url,
-                    resolvedUrl = finalUrl,
-                    mimeType = mimeType,
-                    fileSizeBytes = sizeFromHeader,
-                    explicitKind = kind,
-                    hostLabel = normalizedHost(finalUrl).ifBlank { "Direct source" },
-                    isDirectLink = true,
-                )
-            }
-
-            if (isLikelyHtml(mimeType, finalUrl)) {
-                return inspectHtmlPage(sourceUrl = url, pageUrl = finalUrl)
-            }
-
-            throw IllegalArgumentException(
-                "This link isn't supported yet. Try a direct file link or a public post link."
-            )
-        }
-    }
-
-    // All link resolution goes through an overall deadline (#80): its blocking parts (yt-dlp,
-    // DNS) can't be interrupted, so without one an analysis could spin for minutes.
-    private suspend fun inspectInstagramLink(url: String): MediaPreview =
-        withResolutionDeadline(RESOLUTION_TIMEOUT_MS) {
-            instagramExtractor.inspectInstagramLink(url) { inspectMediaUrl(it) }
-        }
-
-    private suspend fun resolveWithPythonOrFallback(url: String): MediaPreview =
-        withResolutionDeadline(RESOLUTION_TIMEOUT_MS) {
-            if (shouldTryPythonResolver(url)) youTubeExtractor.resolveWithPython(url) else inspectMediaUrl(url)
-        }
-
-    private suspend fun inspectHtmlPage(
-        sourceUrl: String,
-        pageUrl: String,
-    ): MediaPreview {
-        val pageResponse = fetchPage(pageUrl)
-        pageResponse.use { response ->
-            require(response.isSuccessful) {
-                "Couldn't open this page."
-            }
-
-            val finalPageUrl = response.request.url.toString()
-            val html = response.body?.string().orEmpty()
-            require(html.isNotBlank()) {
-                "This page returned empty content."
-            }
-
-            // Parse the page once and reuse it for the title and every extraction step (#59).
-            val document = Jsoup.parse(html, finalPageUrl)
-            val pageTitle = instagramExtractor.pageTitle(document)
-            val initialExtracted = if (instagramExtractor.isInstagramHost(finalPageUrl)) {
-                instagramExtractor.extractInstagramMedia(finalPageUrl, html, document, pageTitle)
-            } else {
-                null
-            }
-            val extracted = if (instagramExtractor.isInstagramReelUrl(finalPageUrl) && initialExtracted?.kind != MediaKind.Video) {
-                // Reels: only a video counts. A thumbnail-only page errors out below (#78).
-                instagramExtractor.extractInstagramReelWithFallbacks(finalPageUrl, pageTitle)
-            } else {
-                initialExtracted
-            }
-                ?: throw IllegalArgumentException(
-                    "This link isn't supported yet. Try a direct file link or a public post link from a supported app."
-                )
-
-            val mediaResponse = fetchHeaders(extracted.mediaUrl)
-            mediaResponse.use { mediaResult ->
-                val finalMediaUrl = mediaResult.request.url.toString()
-                val mediaMimeType = mediaResult.header("Content-Type")?.substringBefore(";")
-                    .orEmpty()
-                    .ifBlank { extracted.mimeType.orEmpty() }
-                val sizeFromHeader = mediaResult.header("Content-Length")?.toLongOrNull()
-                    ?.takeIf { it > 0L }
-
-                return buildMediaPreview(
-                    sourceUrl = sourceUrl,
-                    resolvedUrl = finalMediaUrl,
-                    mimeType = mediaMimeType,
-                    fileSizeBytes = sizeFromHeader,
-                    explicitKind = extracted.kind,
-                    titleHint = extracted.title,
-                    descriptionHint = extracted.description,
-                    hostLabel = extracted.platformLabel.orEmpty(),
-                    isDirectLink = false,
-                )
             }
         }
-    }
-
-    private fun buildMediaPreviewFromItems(
-        sourceUrl: String,
-        hostLabel: String,
-        isDirectLink: Boolean,
-        items: List<PreviewMediaItem>,
-        titleHint: String? = null,
-        descriptionHint: String? = null,
-    ): MediaPreview {
-        require(items.isNotEmpty()) { "At least one media item is required." }
-        val primaryItem = items.first()
-        val previewTitle = sanitizedPageTitle(firstNonBlank(titleHint, primaryItem.title)) ?: primaryItem.title
-        val previewDescription = descriptionHint
-            ?: if (items.size > 1) {
-                "${primaryItem.description} • ${items.size} items found"
-            } else {
-                primaryItem.description
-            }
-
-        return MediaPreview(
-            sourceUrl = sourceUrl,
-            resolvedUrl = primaryItem.resolvedUrl,
-            title = previewTitle,
-            description = previewDescription,
-            mimeType = primaryItem.mimeType,
-            kind = primaryItem.kind,
-            host = hostLabel,
-            fileSizeBytes = primaryItem.fileSizeBytes,
-            durationMs = primaryItem.durationMs,
-            resolution = primaryItem.resolution,
-            fileName = primaryItem.fileName,
-            isDirectLink = isDirectLink,
-            items = items,
-            thumbnailUrl = primaryItem.thumbnailUrl,
-        )
-    }
-
-    private fun buildMediaPreview(
-        sourceUrl: String,
-        resolvedUrl: String,
-        mimeType: String,
-        fileSizeBytes: Long?,
-        explicitKind: MediaKind,
-        hostLabel: String,
-        isDirectLink: Boolean,
-        titleHint: String? = null,
-        descriptionHint: String? = null,
-    ): MediaPreview {
-        val kind = explicitKind.takeIf { it != MediaKind.Unknown }
-            ?: MediaKind.fromMimeType(mimeType, resolvedUrl)
-        require(kind != MediaKind.Unknown) {
-            "Unable to determine the media type for this source."
-        }
-
-        val safeMimeType = mimeType.ifBlank { fallbackMimeType(resolvedUrl, kind) }
-        val sourceLabel = hostLabel.ifBlank { normalizedHost(sourceUrl).ifBlank { "Web source" } }
-        val item = createPreviewMediaItem(
-            resolvedUrl = resolvedUrl,
-            mimeType = safeMimeType,
-            explicitKind = kind,
-            fileSizeBytes = fileSizeBytes,
-            titleHint = titleHint,
-            descriptionHint = descriptionHint,
-            sourceLabel = sourceLabel,
-            isDirectLink = isDirectLink,
-            thumbnailUrlHint = extractYouTubeThumbnailUrl(sourceUrl),
-        )
-
-        return buildMediaPreviewFromItems(
-            sourceUrl = sourceUrl,
-            hostLabel = sourceLabel,
-            isDirectLink = isDirectLink,
-            items = listOf(item),
-            titleHint = item.title,
-            descriptionHint = item.description,
-        )
-    }
-
-    private fun createPreviewMediaItem(
-        resolvedUrl: String,
-        mimeType: String,
-        explicitKind: MediaKind,
-        fileSizeBytes: Long?,
-        titleHint: String?,
-        descriptionHint: String?,
-        sourceLabel: String,
-        isDirectLink: Boolean,
-        thumbnailUrlHint: String? = null,
-    ): PreviewMediaItem {
-        val kind = explicitKind.takeIf { it != MediaKind.Unknown }
-            ?: MediaKind.fromMimeType(mimeType, resolvedUrl)
-        val metadata = extractRemoteMetadata(resolvedUrl, kind)
-        val candidateTitle = firstNonBlank(titleHint, metadata.title)
-        val finalTitle = sanitizedPageTitle(candidateTitle) ?: candidateTitle ?: "Media download"
-        val ext = when (kind) {
-            MediaKind.Video -> "mp4"
-            MediaKind.Audio -> "m4a"
-            MediaKind.Image -> "jpg"
-            else -> "mp4"
-        }
-        val fileName = buildSafeFileName(
-            title = finalTitle,
-            ext = ext,
-            fallbackUrl = resolvedUrl,
-            mimeType = mimeType,
-        )
-        val description = descriptionHint ?: when (kind) {
-            MediaKind.Video -> if (isDirectLink) {
-                "Ready to download this direct video file"
-            } else {
-                "Ready to download from $sourceLabel"
-            }
-            MediaKind.Audio -> if (isDirectLink) {
-                "Ready to download this direct audio file"
-            } else {
-                "Ready to download from $sourceLabel"
-            }
-            MediaKind.Image -> if (isDirectLink) {
-                "Ready to download this direct image file"
-            } else {
-                "Ready to download from $sourceLabel"
-            }
-            MediaKind.Unknown -> "Ready to download"
-        }
-
-        return PreviewMediaItem(
-            resolvedUrl = resolvedUrl,
-            title = finalTitle,
-            description = description,
-            mimeType = mimeType,
-            kind = kind,
-            fileSizeBytes = metadata.fileSizeBytes ?: fileSizeBytes,
-            durationMs = metadata.durationMs,
-            resolution = metadata.resolution,
-            fileName = fileName,
-            thumbnailUrl = thumbnailUrlHint ?: extractYouTubeThumbnailUrl(resolvedUrl),
-        )
-    }
-
-    private fun requestBuilder(url: String): Request.Builder {
-        val builder = Request.Builder()
-            .url(url)
-            .header("User-Agent", linkLiftUserAgent)
-            .header("Accept-Language", "en-US,en;q=0.9")
-        if (isInstagramHost(url)) {
-            builder
-                .header("X-IG-App-ID", INSTAGRAM_WEB_APP_ID)
-                .header("X-Requested-With", "XMLHttpRequest")
-                .header("Accept", "*/*")
-        }
-        return builder
-    }
-
-    private fun fetchHeaders(url: String): okhttp3.Response {
-        val headRequest = requestBuilder(url).head().build()
-        val headResponse = okHttpClient.newCall(headRequest).execute()
-        val headMime = headResponse.header("Content-Type").orEmpty()
-        if (headResponse.isSuccessful && !headMime.contains("text/html", ignoreCase = true)) {
-            return headResponse
-        }
-
-        headResponse.close()
-        val getRequest = requestBuilder(url)
-            .get()
-            .header("Range", "bytes=0-1")
-            .build()
-        return okHttpClient.newCall(getRequest).execute()
-    }
-
-    private fun fetchPage(
-        url: String,
-        referer: String? = null,
-    ): okhttp3.Response {
-        val requestBuilder = requestBuilder(url)
-        referer?.takeIf { it.isNotBlank() }?.let { requestBuilder.header("Referer", it) }
-        val request = requestBuilder.get().build()
-        return okHttpClient.newCall(request).execute()
-    }
-
-    private fun fallbackMimeType(url: String, kind: MediaKind): String {
-        val extension = MimeTypeMap.getFileExtensionFromUrl(url).lowercase(Locale.ROOT)
-        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
-            ?: when (kind) {
-                MediaKind.Video -> "video/*"
-                MediaKind.Audio -> "audio/*"
-                MediaKind.Image -> "image/*"
-                MediaKind.Unknown -> "application/octet-stream"
-            }
-    }
-
-    private fun firstNonBlank(vararg values: String?): String? {
-        return values.firstOrNull { !it.isNullOrBlank() }?.trim()
-    }
-
-    private fun normalizedHost(url: String): String {
-        val host = Uri.parse(url).host.orEmpty().lowercase(Locale.ROOT).removePrefix("www.")
-        return if (host.contains("youtube") || host == "youtu.be") "Video Link" else host
-    }
-
-    private fun sanitizedPageTitle(title: String?): String? {
-        val cleaned = title
-            ?.trim()
-            ?.replace(Regex("""\s+[|\-–]\s+(Instagram|Reddit|Pinterest)$""", RegexOption.IGNORE_CASE), "")
-            ?.replace(Regex("""\s+[|\-–]\s+Watch on Pinterest$""", RegexOption.IGNORE_CASE), "")
-        return cleaned?.takeIf { it.isNotBlank() }
-    }
-
-    private fun isInstagramHost(url: String): Boolean = instagramExtractor.isInstagramHost(url)
-
-    private fun shouldTryPythonResolver(url: String): Boolean = isYtDlpSupportedHost(url)
-
-    private fun isLikelyHtml(
-        mimeType: String,
-        url: String,
-    ): Boolean {
-        return mimeType.isBlank() ||
-            mimeType.contains("text/html", ignoreCase = true) ||
-            (mimeType.contains("application/xhtml+xml", ignoreCase = true) && !url.endsWith(".xhtml"))
-    }
-
-    private fun extractRemoteMetadata(url: String, kind: MediaKind): RemoteMetadata {
-        return when (kind) {
-            MediaKind.Image -> RemoteMetadata()
-            MediaKind.Audio,
-            MediaKind.Video,
-            -> runCatching {
-                val retriever = android.media.MediaMetadataRetriever()
-                try {
-                    retriever.setDataSource(url, emptyMap())
-                    val title = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE)
-                    val durationMs = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
-                        ?.toLongOrNull()
-                    val width = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
-                        ?.toIntOrNull()
-                    val height = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-                        ?.toIntOrNull()
-                    RemoteMetadata(
-                        title = title,
-                        durationMs = durationMs,
-                        resolution = if (width != null && height != null) "${width}x$height" else null,
-                    )
-                } finally {
-                    // Always free the native retriever, even when setDataSource/extract throws.
-                    runCatching { retriever.release() }
-                }
-            }.getOrDefault(RemoteMetadata())
-            MediaKind.Unknown -> RemoteMetadata()
-        }
-    }
-
-    private suspend fun rememberTrackedDownload(
-        downloadId: Long,
-        sourceUrl: String,
-        subfolder: String? = null,
-    ) {
-        val cleanSub = subfolder?.let { MergeDownloadService.sanitizeSubfolder(it) }?.takeIf { it.isNotBlank() }
-        downloadStore.save(downloadId, sourceUrl, cleanSub)
     }
 
     private suspend fun refreshDownloads() {
         MergeJobStore.reconcileActiveJobs(appContext)
-        val manager = downloadManager ?: run {
-            _uiState.update { current ->
-                current.copy(
-                    downloads = mergeDownloadsList(
-                        emptyList(),
-                        MergeJobStore.snapshot().values.toList(),
-                        previous = current.downloads,
-                    ),
-                    downloadServiceAvailable = false,
-                )
-            }
-            return
-        }
-        val ids = readTrackedIds()
-        val sourceUrls = readTrackedSourceUrls()
-        val subfolders = readTrackedSubfolders()
-        val systemDownloads = if (ids.isEmpty()) {
-            emptyList()
-        } else {
-            val query = DownloadManager.Query().setFilterById(*ids.toLongArray())
-            val cursor = manager.query(query)
-            buildList {
-                cursor.use {
-                    while (it.moveToNext()) {
-                        val downloadId = it.getLong(it.getColumnIndexOrThrow(DownloadManager.COLUMN_ID))
-                        add(
-                            it.toDownloadEntry(
-                                sourceUrl = sourceUrls[downloadId],
-                                subfolder = subfolders[downloadId],
-                                manager = manager,
-                            )
-                        )
-                    }
-                }
-            }
-        }
-
+        val systemDownloads = downloadRepository.querySystemDownloads()
         _uiState.update { current ->
             current.copy(
-                downloads = mergeDownloadsList(
-                    systemDownloads,
+                downloads = DownloadRepository.mergeDownloadsList(
+                    systemDownloads.orEmpty(),
                     MergeJobStore.snapshot().values.toList(),
                     previous = current.downloads,
                 ),
-                downloadServiceAvailable = true,
+                downloadServiceAvailable = systemDownloads != null,
             )
-        }
-    }
-
-    private suspend fun readTrackedIds(): Set<Long> {
-        val dbIds = downloadStore.getAllIds()
-        val dsIds = appContext.linkLiftDataStore.data
-            .catch { emit(emptyPreferences()) }
-            .map { prefs -> prefs[PreferenceKeys.downloadIds].orEmpty() }
-            .map { ids -> ids.mapNotNull { it.toString().toLongOrNull() }.toSet() }
-            .first()
-        return dbIds + dsIds
-    }
-
-    private suspend fun readTrackedSourceUrls(): Map<Long, String> {
-        val dbUrls = downloadStore.getAllSourceUrls()
-        if (dbUrls.isNotEmpty()) return dbUrls
-        return appContext.linkLiftDataStore.data
-            .catch { emit(emptyPreferences()) }
-            .map { prefs -> parseDownloadSourceMap(prefs[PreferenceKeys.downloadSourceUrls]) }
-            .first()
-    }
-
-    private suspend fun readTrackedSubfolders(): Map<Long, String> {
-        val dbSubs = downloadStore.getAllSubfolders()
-        val dsSubs = appContext.linkLiftDataStore.data
-            .catch { emit(emptyPreferences()) }
-            .map { prefs -> parseDownloadSourceMap(prefs[PreferenceKeys.downloadSubfolders]) }
-            .first()
-        return dsSubs + dbSubs
-    }
-
-    private fun parseDownloadSourceMap(raw: String?): MutableMap<Long, String> {
-        if (raw.isNullOrBlank()) return mutableMapOf()
-
-        return runCatching {
-            val json = JSONObject(raw)
-            buildMap {
-                val keys = json.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    key.toLongOrNull()?.let { id ->
-                        json.optString(key).takeIf(String::isNotBlank)?.let { url ->
-                            put(id, url)
-                        }
-                    }
-                }
-            }.toMutableMap()
-        }.getOrElse { mutableMapOf() }
-    }
-
-    private fun Cursor.toDownloadEntry(
-        sourceUrl: String?,
-        subfolder: String? = null,
-        manager: DownloadManager? = null,
-    ): DownloadEntry {
-        val id = getLong(getColumnIndexOrThrow(DownloadManager.COLUMN_ID))
-        val title = getString(getColumnIndexOrThrow(DownloadManager.COLUMN_TITLE)).orEmpty()
-        val description = getString(getColumnIndexOrThrow(DownloadManager.COLUMN_DESCRIPTION)).orEmpty()
-        val mimeType = getString(getColumnIndexOrThrow(DownloadManager.COLUMN_MEDIA_TYPE))
-        val rawLocalUri = getString(getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))
-        val downloadedBytes = getLong(getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-        val totalBytesRaw = getLong(getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-        val totalBytes = totalBytesRaw.takeIf { it > 0L }
-        val status = getInt(getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-        val reason = getInt(getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
-        val updatedAt = runCatching {
-            getLong(getColumnIndexOrThrow(DownloadManager.COLUMN_LAST_MODIFIED_TIMESTAMP))
-        }.getOrDefault(System.currentTimeMillis())
-
-        val state = when (status) {
-            DownloadManager.STATUS_PENDING -> DownloadState.Queued
-            DownloadManager.STATUS_RUNNING -> DownloadState.Downloading
-            DownloadManager.STATUS_PAUSED -> DownloadState.Paused
-            DownloadManager.STATUS_SUCCESSFUL -> DownloadState.Completed
-            else -> DownloadState.Failed
-        }
-
-        val localUri = if (state == DownloadState.Completed && manager != null) {
-            runCatching { manager.getUriForDownloadedFile(id)?.toString() }.getOrNull()
-                ?.takeIf { it.isNotBlank() } ?: rawLocalUri
-        } else {
-            rawLocalUri
-        }
-
-        val effectiveSubfolder = subfolder?.takeIf { it.isNotBlank() }
-            ?: extractSubfolderFromUriString(localUri)
-
-        return DownloadEntry(
-            id = DownloadId.System(id),
-            title = title.ifBlank { "Download $id" },
-            description = if (description.isBlank()) downloadStatusDescription(status, reason, effectiveSubfolder) else description,
-            mimeType = mimeType,
-            kind = MediaKind.fromMimeType(mimeType, localUri.orEmpty()),
-            state = state,
-            progress = if (totalBytes != null && totalBytes > 0) {
-                (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            },
-            downloadedBytes = downloadedBytes,
-            totalBytes = totalBytes,
-            localUri = localUri,
-            sourceUrl = sourceUrl,
-            updatedAt = updatedAt,
-            dmFailureCode = if (state == DownloadState.Failed) reason else null,
-            subfolder = effectiveSubfolder,
-        )
-    }
-
-    private fun downloadStatusDescription(status: Int, reason: Int, subfolder: String? = null): String {
-        return when (status) {
-            DownloadManager.STATUS_PENDING -> "Waiting for network availability"
-            DownloadManager.STATUS_RUNNING -> "Downloading now"
-            DownloadManager.STATUS_PAUSED -> "Paused by system or network policy"
-            DownloadManager.STATUS_SUCCESSFUL -> "Saved to ${defaultDownloadLocation(subfolder)}"
-            else -> "Download failed (reason $reason)"
         }
     }
 
@@ -2663,8 +1823,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             val state = runCatching { _uiState.value }.getOrNull()
             state?.targetSubfolder?.takeIf { it.isNotBlank() } ?: state?.settings?.downloadSubfolder
         }
-        val clean = MergeDownloadService.sanitizeSubfolder(target)
-        return if (clean.isBlank()) "Download/LinkLift" else "Download/LinkLift/$clean"
+        return downloadLocationLabel(target)
     }
 
     fun refreshCookieStatus() {
@@ -2689,13 +1848,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 onSuccess = { count ->
                     refreshCookieStatus()
                     _uiState.update {
-                        it.copy(message = "Successfully imported $count cookies!")
+                        it.copy(message = plural(R.plurals.msg_cookies_imported, count, count))
                     }
                     retryPendingAuthDownload()
                 },
                 onFailure = { error ->
                     _uiState.update {
-                        it.copy(message = "Failed to import cookies: ${error.message}")
+                        it.copy(message = str(R.string.msg_cookies_import_failed, error.message.orEmpty()))
                     }
                 },
             )
@@ -2709,13 +1868,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 onSuccess = { count ->
                     refreshCookieStatus()
                     _uiState.update {
-                        it.copy(message = "Successfully saved $count cookies!")
+                        it.copy(message = plural(R.plurals.msg_cookies_saved, count, count))
                     }
                     retryPendingAuthDownload()
                 },
                 onFailure = { error ->
                     _uiState.update {
-                        it.copy(message = "Failed to save cookies: ${error.message}")
+                        it.copy(message = str(R.string.msg_cookies_save_failed, error.message.orEmpty()))
                     }
                 },
             )
@@ -2726,7 +1885,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         CookieHelper.clearCookies(appContext)
         refreshCookieStatus()
         _uiState.update {
-            it.copy(message = "YouTube cookies cleared.")
+            it.copy(message = str(R.string.msg_cookies_cleared))
         }
     }
 
@@ -2737,7 +1896,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(
                 showYouTubeAuthPrompt = true,
-                youTubeAuthPromptReason = reason ?: "YouTube authentication is required to access or download this stream.",
+                youTubeAuthPromptReason = reason ?: str(R.string.yt_auth_reason_default),
             )
         }
     }
@@ -2760,40 +1919,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         retryDownload(pending)
     }
 
-    companion object {
-        internal fun hasActiveDownloads(
-            downloads: List<DownloadEntry>,
-            mergeJobs: Map<String, MergeJobRecord>,
-        ): Boolean {
-            val hasActiveSystem = downloads.any {
-                it.state == DownloadState.Downloading || it.state == DownloadState.Queued
-            }
-            if (hasActiveSystem) return true
-            return mergeJobs.values.any { MergeJobStore.isJobActiveState(it.state) }
-        }
-
-        internal fun calculatePollingIntervalMs(
-            hasActiveDownloads: Boolean,
-            isDownloadsScreenVisible: Boolean,
-        ): Long = when {
-            hasActiveDownloads -> 2_000L
-            isDownloadsScreenVisible -> 8_000L
-            else -> 30_000L
-        }
-
-        internal fun shouldPollDownloads(
-            hasActiveDownloads: Boolean,
-            isDownloadsScreenVisible: Boolean,
-        ): Boolean = hasActiveDownloads || isDownloadsScreenVisible
-    }
 }
-
-private data class RemoteMetadata(
-    val title: String? = null,
-    val fileSizeBytes: Long? = null,
-    val durationMs: Long? = null,
-    val resolution: String? = null,
-)
 
 internal fun hasPlayableMediaUrls(format: MediaFormat?): Boolean {
     if (format == null) return false

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only LinkLift's own download folder (#52). Used on Android 9 and lower, where completed
+         downloads are file:// paths that must be shared as content:// URIs. -->
     <external-path
-        name="external_storage"
-        path="." />
+        name="linklift_downloads"
+        path="Download/LinkLift/" />
 </paths>

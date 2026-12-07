@@ -1,6 +1,7 @@
 package com.rjnsdev.linklift.app
 
 import com.rjnsdev.linklift.engine.model.*
+import com.rjnsdev.linklift.app.data.DownloadRepository
 
 
 import org.junit.Assert.assertEquals
@@ -50,62 +51,62 @@ class DownloadPollingTest {
         // Active downloads always poll at high frequency (2s)
         assertEquals(
             2_000L,
-            LinkLiftViewModel.calculatePollingIntervalMs(hasActiveDownloads = true, isDownloadsScreenVisible = true),
+            DownloadRepository.calculatePollingIntervalMs(hasActiveDownloads = true, isDownloadsScreenVisible = true),
         )
         assertEquals(
             2_000L,
-            LinkLiftViewModel.calculatePollingIntervalMs(hasActiveDownloads = true, isDownloadsScreenVisible = false),
+            DownloadRepository.calculatePollingIntervalMs(hasActiveDownloads = true, isDownloadsScreenVisible = false),
         )
 
         // When idle on Downloads screen, poll at lower frequency (8s)
         assertEquals(
             8_000L,
-            LinkLiftViewModel.calculatePollingIntervalMs(hasActiveDownloads = false, isDownloadsScreenVisible = true),
+            DownloadRepository.calculatePollingIntervalMs(hasActiveDownloads = false, isDownloadsScreenVisible = true),
         )
 
         // When idle on any other screen (Home, Settings, Preview), back off to 30s
         assertEquals(
             30_000L,
-            LinkLiftViewModel.calculatePollingIntervalMs(hasActiveDownloads = false, isDownloadsScreenVisible = false),
+            DownloadRepository.calculatePollingIntervalMs(hasActiveDownloads = false, isDownloadsScreenVisible = false),
         )
     }
 
     @Test
     fun testShouldPollDownloads() {
         // Should poll if downloads are active, regardless of current screen
-        assertTrue(LinkLiftViewModel.shouldPollDownloads(hasActiveDownloads = true, isDownloadsScreenVisible = false))
-        assertTrue(LinkLiftViewModel.shouldPollDownloads(hasActiveDownloads = true, isDownloadsScreenVisible = true))
+        assertTrue(DownloadRepository.shouldPollDownloads(hasActiveDownloads = true, isDownloadsScreenVisible = false))
+        assertTrue(DownloadRepository.shouldPollDownloads(hasActiveDownloads = true, isDownloadsScreenVisible = true))
 
         // Should poll if user is looking at Downloads screen, even if no active downloads
-        assertTrue(LinkLiftViewModel.shouldPollDownloads(hasActiveDownloads = false, isDownloadsScreenVisible = true))
+        assertTrue(DownloadRepository.shouldPollDownloads(hasActiveDownloads = false, isDownloadsScreenVisible = true))
 
         // Must NOT poll when no downloads are running and user is not looking at Downloads screen
-        assertFalse(LinkLiftViewModel.shouldPollDownloads(hasActiveDownloads = false, isDownloadsScreenVisible = false))
+        assertFalse(DownloadRepository.shouldPollDownloads(hasActiveDownloads = false, isDownloadsScreenVisible = false))
     }
 
     @Test
     fun testHasActiveDownloadsDetection() {
         // Empty state
-        assertFalse(LinkLiftViewModel.hasActiveDownloads(emptyList(), emptyMap()))
+        assertFalse(DownloadRepository.hasActiveDownloads(emptyList(), emptyMap()))
 
         // Inactive system downloads
         val completedEntries = listOf(
             createDownloadEntry(1, DownloadState.Completed),
             createDownloadEntry(2, DownloadState.Failed),
         )
-        assertFalse(LinkLiftViewModel.hasActiveDownloads(completedEntries, emptyMap()))
+        assertFalse(DownloadRepository.hasActiveDownloads(completedEntries, emptyMap()))
 
         // Active system downloads (Downloading or Queued)
         val downloadingEntries = listOf(
             createDownloadEntry(1, DownloadState.Completed),
             createDownloadEntry(2, DownloadState.Downloading),
         )
-        assertTrue(LinkLiftViewModel.hasActiveDownloads(downloadingEntries, emptyMap()))
+        assertTrue(DownloadRepository.hasActiveDownloads(downloadingEntries, emptyMap()))
 
         val queuedEntries = listOf(
             createDownloadEntry(3, DownloadState.Queued),
         )
-        assertTrue(LinkLiftViewModel.hasActiveDownloads(queuedEntries, emptyMap()))
+        assertTrue(DownloadRepository.hasActiveDownloads(queuedEntries, emptyMap()))
 
         // Inactive merge jobs
         val inactiveMergeJobs = mapOf(
@@ -113,7 +114,7 @@ class DownloadPollingTest {
             "j2" to createMergeJob("j2", MergeJobState.Failed),
             "j3" to createMergeJob("j3", MergeJobState.Cancelled),
         )
-        assertFalse(LinkLiftViewModel.hasActiveDownloads(emptyList(), inactiveMergeJobs))
+        assertFalse(DownloadRepository.hasActiveDownloads(emptyList(), inactiveMergeJobs))
 
         // Active merge jobs
         val activeStates = listOf(
@@ -127,7 +128,7 @@ class DownloadPollingTest {
             val activeJobs = mapOf("j-active" to createMergeJob("j-active", state))
             assertTrue(
                 "Merge job with state $state must be detected as active",
-                LinkLiftViewModel.hasActiveDownloads(emptyList(), activeJobs),
+                DownloadRepository.hasActiveDownloads(emptyList(), activeJobs),
             )
         }
     }

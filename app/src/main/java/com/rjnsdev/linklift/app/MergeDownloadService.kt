@@ -77,6 +77,7 @@ class MergeDownloadService : Service() {
 
         internal fun clearActiveJobsForTest() {
             runningJobIds.clear()
+            synchronized(deferredRequests) { deferredRequests.clear() }
         }
 
         internal var startForegroundServiceInvoker: ((Context, Intent) -> Unit) = { ctx, intent ->
@@ -111,15 +112,78 @@ class MergeDownloadService : Service() {
             }
             val nonNullContext = context ?: return
             runningJobIds.add(request.jobId)
-            val intent = Intent(nonNullContext, MergeDownloadService::class.java).apply {
-                action = ACTION_START_MERGE
-                putExtra(EXTRA_REQUEST, request)
-                putExtra(EXTRA_JOB_ID, request.jobId)
+            startOrDefer(request, nonNullContext) {
+                val intent = Intent(nonNullContext, MergeDownloadService::class.java).apply {
+                    action = ACTION_START_MERGE
+                    putExtra(EXTRA_REQUEST, request)
+                    putExtra(EXTRA_JOB_ID, request.jobId)
+                }
+                startForegroundServiceInvoker(nonNullContext, intent)
             }
-            startForegroundServiceInvoker(nonNullContext, intent)
+        }
+
+        /** Jobs whose service start was refused while the app was in the background (#49). */
+        private val deferredRequests = LinkedHashMap<String, MergeDownloadRequest>()
+
+        /**
+         * Runs [start]; if Android refuses to start the foreground service, keeps the job as
+         * Queued and starts it from [startDeferred] once the app is in the foreground again.
+         *
+         * A playlist batch resolves entries for minutes. If the service stopped in between and
+         * the user left the app, Android 12+ throws ForegroundServiceStartNotAllowedException
+         * (an IllegalStateException) from startForegroundService (#49).
+         */
+        internal fun startOrDefer(request: MergeDownloadRequest, context: Context?, start: () -> Unit) {
+            try {
+                start()
+            } catch (other: RuntimeException) {
+                if (other !is IllegalStateException) {
+                    // Not a background-start refusal: the job never reached the service.
+                    runningJobIds.remove(request.jobId)
+                    throw other
+                }
+                val refused = other
+                runCatching { android.util.Log.w("MergeDownloadService", "Service start refused; deferring ${request.jobId}", refused) }
+                synchronized(deferredRequests) { deferredRequests[request.jobId] = request }
+                // Stays in runningJobIds, so reconciliation doesn't mark it interrupted. If the
+                // process dies first, the next load marks it Failed and "Retry" picks it up.
+                runningJobIds.add(request.jobId)
+                MergeJobStore.upsert(
+                    MergeJobRecord(
+                        id = request.jobId,
+                        title = request.title,
+                        description = request.description,
+                        sourceUrl = request.sourceUrl,
+                        outputFileName = request.outputFileName,
+                        state = MergeJobState.Queued,
+                        videoBytes = 0L,
+                        videoTotal = request.videoSize,
+                        audioBytes = 0L,
+                        audioTotal = request.audioSize,
+                        resultUri = null,
+                        errorMessage = null,
+                        updatedAt = System.currentTimeMillis(),
+                        mimeType = request.mimeType,
+                        subfolder = sanitizeSubfolder(request.subfolder).takeIf { it.isNotBlank() },
+                    ),
+                    context,
+                )
+            }
+        }
+
+        internal fun deferredJobIds(): Set<String> = synchronized(deferredRequests) { deferredRequests.keys.toSet() }
+
+        /** Starts the jobs deferred by [startOrDefer]. Call when the app comes to the foreground. */
+        fun startDeferred(context: Context?, starter: (MergeDownloadRequest) -> Unit = { enqueue(context, it) }) {
+            val pending = synchronized(deferredRequests) {
+                deferredRequests.values.toList().also { deferredRequests.clear() }
+            }
+            pending.forEach(starter)
         }
 
         fun cancel(context: Context, jobId: String) {
+            val wasDeferred = synchronized(deferredRequests) { deferredRequests.remove(jobId) != null }
+            if (wasDeferred) runningJobIds.remove(jobId)
             val intent = Intent(context, MergeDownloadService::class.java).apply {
                 action = ACTION_CANCEL_MERGE
                 putExtra(EXTRA_JOB_ID, jobId)
@@ -163,7 +227,13 @@ class MergeDownloadService : Service() {
         serviceScope.launch { observeJobsForSummary() }
     }
 
+    /** The latest start id delivered to [onStartCommand]; see [stopWhenIdle]. */
+    @Volatile
+    private var lastStartId = 0
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         when (intent?.action) {
             ACTION_START_MERGE -> handleStart(intent)
             ACTION_CANCEL_MERGE -> handleCancel(intent.getStringExtra(EXTRA_JOB_ID))
@@ -172,8 +242,11 @@ class MergeDownloadService : Service() {
     }
 
     override fun onDestroy() {
-        val jobsToClean = synchronized(activeJobs) { activeJobs.keys.toList() }
+        // Running and queued jobs of this instance die with it; drop their ids from the process-wide
+        // set so reconciliation marks them interrupted instead of treating them as still running.
+        val jobsToClean = synchronized(activeJobs) { activeJobs.keys.toList() } + acceptedJobIds
         jobsToClean.forEach { runningJobIds.remove(it) }
+        acceptedJobIds.clear()
         serviceScope.launch {
             queueMutex.withLock { pendingQueue.clear() }
         }
@@ -185,8 +258,21 @@ class MergeDownloadService : Service() {
     internal var stopForegroundDispatcher: (() -> Unit)? = null
     internal var stopSelfDispatcher: (() -> Unit)? = null
 
+    /**
+     * Jobs this service instance accepted and hasn't finished. The stop decision uses only this
+     * (and [activeJobs]), not the process-wide [runningJobIds]: an id left behind there (a failed
+     * start, a destroyed service) would otherwise block every later stop and keep the foreground
+     * notification up indefinitely.
+     */
+    private val acceptedJobIds = ConcurrentHashMap.newKeySet<String>()
+
     internal fun hasActiveWork(): Boolean =
-        runningJobIds.isNotEmpty() || synchronized(activeJobs) { activeJobs.isNotEmpty() }
+        acceptedJobIds.isNotEmpty() || synchronized(activeJobs) { activeJobs.isNotEmpty() }
+
+    internal fun markAcceptedForTest(jobId: String) {
+        acceptedJobIds.add(jobId)
+        runningJobIds.add(jobId)
+    }
 
     internal fun handleStart(intent: Intent) {
         val request = androidx.core.content.IntentCompat.getParcelableExtra(
@@ -237,8 +323,7 @@ class MergeDownloadService : Service() {
             val activeRecord = MergeJobStore.snapshot().values.firstOrNull { it.state in ACTIVE_STATES }
             startForegroundIfNeeded(activeRecord ?: fallback)
             if (!hasActiveWork()) {
-                stopForegroundCompat()
-                stopSelfCompat()
+                stopWhenIdle()
             }
             return
         }
@@ -266,13 +351,13 @@ class MergeDownloadService : Service() {
             val activeRecord = MergeJobStore.snapshot().values.firstOrNull { it.state in ACTIVE_STATES }
             startForegroundIfNeeded(activeRecord ?: failedRecord)
             if (!hasActiveWork()) {
-                stopForegroundCompat()
-                stopSelfCompat()
+                stopWhenIdle()
             }
             return
         }
 
         runningJobIds.add(jobId)
+        acceptedJobIds.add(jobId)
         val initial = MergeJobRecord(
             id = jobId,
             title = request.title,
@@ -406,11 +491,11 @@ class MergeDownloadService : Service() {
 
     private suspend fun onJobFinished(jobId: String) {
         runningJobIds.remove(jobId)
+        acceptedJobIds.remove(jobId)
         queueMutex.withLock {
             activeJobs.remove(jobId)
             if (activeJobs.isEmpty() && pendingQueue.isEmpty() && activeWorkerCount == 0) {
-                stopForegroundCompat()
-                stopSelfCompat()
+                stopWhenIdle()
             }
         }
     }
@@ -476,8 +561,7 @@ class MergeDownloadService : Service() {
                 val available = runCatching { android.os.StatFs(tempDir.path).availableBytes }.getOrNull()
                 if (available != null && available < required) {
                     throw IOException(
-                        "Not enough free storage: needs about ${formatBytes(required)}, " +
-                            "${formatBytes(available)} available.",
+                        getString(R.string.merge_error_not_enough_storage, formatBytes(required), formatBytes(available)),
                     )
                 }
             }
@@ -695,10 +779,10 @@ class MergeDownloadService : Service() {
         if (existing != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Merge downloads",
+            getString(R.string.merge_channel_name),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Ongoing progress when LinkLift combines video and audio (1080p+). Appears while the foreground download is active."
+            description = getString(R.string.merge_channel_description)
             setShowBadge(true)
         }
         notificationManager.createNotificationChannel(channel)
@@ -742,13 +826,36 @@ class MergeDownloadService : Service() {
         }
     }
 
+    /**
+     * Leaves the foreground and stops once there is no work. Retry cancels the old job and
+     * enqueues a new one, so a stop decided on a worker thread can race the new start. Running
+     * the decision on the main thread, serialised with [onStartCommand], closes both races:
+     * - the new start was already delivered: its job is registered, so we don't stop (stopping
+     *   used to destroy the service and cancel the new job);
+     * - it wasn't delivered yet: stopSelfResult(lastStartId) is refused by the system (an
+     *   unconditional stopSelf() crashed with ForegroundServiceDidNotStartInTimeException).
+     */
+    private fun stopWhenIdle() {
+        if (stopForegroundDispatcher != null || stopSelfDispatcher != null) {
+            // Unit tests: no main looper, keep the synchronous order they assert.
+            stopForegroundCompat()
+            stopSelfCompat()
+            return
+        }
+        mainHandler.post {
+            if (hasActiveWork()) return@post
+            stopForegroundCompat()
+            stopSelfCompat()
+        }
+    }
+
     private fun stopSelfCompat() {
         val customDispatcher = stopSelfDispatcher
         if (customDispatcher != null) {
             customDispatcher()
             return
         }
-        stopSelf()
+        stopSelfResult(lastStartId)
     }
 
     /**
@@ -781,14 +888,14 @@ class MergeDownloadService : Service() {
         val downloaded = record.downloadedBytes
         val percent = if (total > 0L) ((downloaded.toDouble() / total) * 100).toInt() else 0
         val stateText = when (record.state) {
-            MergeJobState.Queued -> "Starting"
-            MergeJobState.DownloadingVideo -> "Downloading video"
-            MergeJobState.DownloadingAudio -> "Downloading audio"
-            MergeJobState.Muxing -> "Combining tracks"
-            MergeJobState.ConvertingAudio -> "Converting to MP3"
-            MergeJobState.Completed -> "Saved"
-            MergeJobState.Failed -> "Failed"
-            MergeJobState.Cancelled -> "Cancelled"
+            MergeJobState.Queued -> getString(R.string.merge_state_starting)
+            MergeJobState.DownloadingVideo -> getString(R.string.merge_state_downloading_video)
+            MergeJobState.DownloadingAudio -> getString(R.string.merge_state_downloading_audio)
+            MergeJobState.Muxing -> getString(R.string.merge_state_combining)
+            MergeJobState.ConvertingAudio -> getString(R.string.merge_state_converting_mp3)
+            MergeJobState.Completed -> getString(R.string.merge_state_saved)
+            MergeJobState.Failed -> getString(R.string.merge_state_failed)
+            MergeJobState.Cancelled -> getString(R.string.merge_state_cancelled)
         }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -852,7 +959,7 @@ class MergeDownloadService : Service() {
         val downloadId = mergeJobToDownloadId(jobId)
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle("Couldn't finish download")
+            .setContentTitle(getString(R.string.merge_failure_notification_title))
             .setContentText(error?.take(120) ?: title)
             .setContentIntent(createTapPendingIntent(downloadId = downloadId, requestCode = notifId))
             .setAutoCancel(true)

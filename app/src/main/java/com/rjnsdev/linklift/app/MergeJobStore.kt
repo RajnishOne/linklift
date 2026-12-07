@@ -17,8 +17,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.rjnsdev.linklift.app.storage.MergeJobTable
 import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -165,7 +165,7 @@ object MergeJobStore {
                 latestById.putAll(changedEntries)
                 _jobs.update { cur -> cur + changedEntries }
                 cleanupOrphanedJobFiles(context, changedEntries.keys)
-                persist(context)
+                persist(context, changedEntries.keys)
             }
         }
         return changed
@@ -178,32 +178,45 @@ object MergeJobStore {
             loaded = true
             ioScope.launch {
                 runCatching {
-                    val prefs = context.applicationContext.mergeJobDataStore.data
-                        .catch { emit(emptyPreferences()) }
-                        .first()
-                    val raw = prefs[MERGE_JOBS_KEY]
-                    if (!raw.isNullOrBlank()) {
-                        val parsed = parse(raw)
-                        if (parsed.isNotEmpty()) {
-                            val (reconciled, changed) = reconcileJobs(parsed)
-                            reconciled.forEach { (id, job) ->
-                                latestById.putIfAbsent(id, job)
-                            }
-                            _jobs.update { current ->
-                                reconciled + current
-                            }
-                            val orphanedIds = reconciled.filter { (id, job) ->
-                                parsed[id]?.state != job.state && job.state == MergeJobState.Failed
-                            }.keys
-                            cleanupOrphanedJobFiles(context, orphanedIds)
-                            if (changed) {
-                                persist(context)
-                            }
+                    val table = table(context)
+                    persistMutex.withLock { migrateLegacyJson(context, table) }
+                    val parsed = table.loadAll()
+                    if (parsed.isNotEmpty()) {
+                        val (reconciled, changed) = reconcileJobs(parsed)
+                        reconciled.forEach { (id, job) ->
+                            latestById.putIfAbsent(id, job)
+                        }
+                        // Merge with jobs created before the load finished; never replace them (#16).
+                        _jobs.update { current ->
+                            reconciled + current
+                        }
+                        val orphanedIds = reconciled.filter { (id, job) ->
+                            parsed[id]?.state != job.state && job.state == MergeJobState.Failed
+                        }.keys
+                        cleanupOrphanedJobFiles(context, orphanedIds)
+                        if (changed) {
+                            persist(context, orphanedIds)
                         }
                     }
                 }
             }
         }
+    }
+
+    /**
+     * One-time move of the legacy DataStore JSON (every job in one string) into [MergeJobTable]
+     * (#56). Rows already in the table win; the key is removed only after the rows are written.
+     */
+    private suspend fun migrateLegacyJson(context: Context, table: MergeJobTable) {
+        val dataStore = context.applicationContext.mergeJobDataStore
+        val raw = dataStore.data.catch { emit(emptyPreferences()) }.first()[MERGE_JOBS_KEY]
+        if (raw == null) return
+        val legacy = parse(raw)
+        if (legacy.isNotEmpty()) {
+            val existing = table.loadAll().keys
+            table.upsert(legacy.filterKeys { it !in existing }.values)
+        }
+        dataStore.edit { it.remove(MERGE_JOBS_KEY) }
     }
 
     fun upsert(record: MergeJobRecord, context: Context? = null) {
@@ -213,7 +226,7 @@ object MergeJobStore {
         lastUiEmitAt[sanitized.id] = System.currentTimeMillis()
         lastPersistAt[sanitized.id] = System.currentTimeMillis()
         if (context != null) {
-            persist(context)
+            persist(context, listOf(sanitized.id))
         }
     }
 
@@ -254,7 +267,7 @@ object MergeJobStore {
         }
         if (context != null && shouldPersist(existing, updated)) {
             lastPersistAt[id] = System.currentTimeMillis()
-            persist(context)
+            persist(context, listOf(id))
         }
     }
 
@@ -266,7 +279,7 @@ object MergeJobStore {
             lastPersistAt.remove(id)
         }
         _jobs.update { current -> current.filterKeys { it !in ids } }
-        persist(context)
+        persist(context, ids.toList())
     }
 
     fun snapshot(): Map<String, MergeJobRecord> =
@@ -297,49 +310,38 @@ object MergeJobStore {
     private fun progressUiPercent(record: MergeJobRecord): Int =
         (record.progress * 100f).toInt().coerceIn(0, 100)
 
-    private fun persist(context: Context) {
+    @Volatile
+    private var tableInstance: MergeJobTable? = null
+
+    private fun table(context: Context): MergeJobTable =
+        tableInstance ?: synchronized(mutex) {
+            tableInstance ?: MergeJobTable(runCatching { context.applicationContext }.getOrNull() ?: context)
+                .also { tableInstance = it }
+        }
+
+    /**
+     * Writes only the rows for [ids] (#56): the latest in-memory record is upserted, and an id
+     * that is no longer known (removed) is deleted. Writes are serialised, and each reads the
+     * latest state when it runs, so out-of-order launches can't write stale data.
+     */
+    private fun persist(context: Context, ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val targetIds = ids.toList()
         ioScope.launch {
             persistMutex.withLock {
                 runCatching {
-                    val appContext = runCatching { context.applicationContext }.getOrNull() ?: context
-                    val payload = serialize(snapshot())
-                    appContext.mergeJobDataStore.edit { prefs ->
-                        if (payload.isBlank()) {
-                            prefs.remove(MERGE_JOBS_KEY)
-                        } else {
-                            prefs[MERGE_JOBS_KEY] = payload
-                        }
-                    }
+                    val table = table(context)
+                    val current = _jobs.value
+                    val present = targetIds.mapNotNull { latestById[it] ?: current[it] }
+                    val removed = targetIds.filter { latestById[it] == null && current[it] == null }
+                    table.upsert(present)
+                    table.delete(removed)
                 }
             }
         }
     }
 
-    private fun serialize(jobs: Map<String, MergeJobRecord>): String {
-        if (jobs.isEmpty()) return ""
-        val array = JSONArray()
-        jobs.values.forEach { job ->
-            val obj = JSONObject()
-            obj.put("id", job.id)
-            obj.put("title", job.title)
-            obj.put("description", job.description)
-            obj.put("sourceUrl", job.sourceUrl)
-            obj.put("outputFileName", job.outputFileName)
-            obj.put("state", job.state.name)
-            obj.put("videoBytes", job.videoBytes)
-            obj.put("videoTotal", job.videoTotal)
-            obj.put("audioBytes", job.audioBytes)
-            obj.put("audioTotal", job.audioTotal)
-            obj.put("resultUri", job.resultUri ?: JSONObject.NULL)
-            obj.put("errorMessage", job.errorMessage ?: JSONObject.NULL)
-            obj.put("updatedAt", job.updatedAt)
-            obj.put("mimeType", job.mimeType)
-            obj.put("subfolder", job.subfolder ?: JSONObject.NULL)
-            array.put(obj)
-        }
-        return array.toString()
-    }
-
+    /** Parses the legacy DataStore JSON (pre-#56); used only by the one-time migration. */
     internal fun parse(raw: String): Map<String, MergeJobRecord> {
         return runCatching {
             val array = JSONArray(raw)

@@ -388,7 +388,7 @@ class MergeJobInterruptedTest {
         }
 
         // Mark another job active
-        MergeDownloadService.markJobActiveForTest("running-job-456")
+        service.markAcceptedForTest("running-job-456")
 
         service.processStartMerge(
             jobId = "empty-job-789",
@@ -465,7 +465,7 @@ class MergeJobInterruptedTest {
         // Add a genuinely active job to MergeJobStore
         val activeJob = createJob("active-ongoing-job", MergeJobState.DownloadingVideo)
         MergeJobStore.upsert(activeJob, null)
-        MergeDownloadService.markJobActiveForTest("active-ongoing-job")
+        service.markAcceptedForTest("active-ongoing-job")
 
         service.processStartMerge(
             jobId = "new-empty-job",
@@ -486,5 +486,34 @@ class MergeJobInterruptedTest {
 
         assertFalse(MergeDownloadService.isJobActive("new-empty-job"))
         assertTrue(MergeDownloadService.isJobActive("active-ongoing-job"))
+    }
+
+    @Test
+    fun testStaleProcessWideJobIdDoesNotKeepServiceAlive() {
+        // An id left in the process-wide set (e.g. a start that threw, or a destroyed service)
+        // must not block this service from stopping (PR #95 review).
+        val service = MergeDownloadService()
+        val events = mutableListOf<String>()
+        service.startForegroundDispatcher = { record -> events.add("startForeground:${record.id}") }
+        service.stopForegroundDispatcher = { events.add("stopForeground") }
+        service.stopSelfDispatcher = { events.add("stopSelf") }
+
+        MergeDownloadService.markJobActiveForTest("stale-job-from-elsewhere")
+
+        service.processStartMerge(
+            jobId = "empty-job-stale",
+            videoUrl = "",
+            audioUrl = "",
+            title = "Empty Job",
+            description = "Test",
+            outputFileName = "test.mp4",
+            mimeType = "video/mp4",
+            sourceUrl = "https://example.com",
+        )
+
+        assertEquals(
+            listOf("startForeground:empty-job-stale", "stopForeground", "stopSelf"),
+            events,
+        )
     }
 }

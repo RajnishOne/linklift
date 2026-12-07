@@ -20,13 +20,23 @@ class StructuredDownloadStoreTest {
     @Before
     fun setUp() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        store = StructuredDownloadStore(context)
+        // Separate database file: never touches the app's real download tracking.
+        database = LinkLiftDatabase.forTest(context, TEST_DB)
+        store = StructuredDownloadStore(database)
         store.clear()
+        Unit // JUnit requires @Before/@After to return void
+    }
+
+    private lateinit var database: LinkLiftDatabase
+
+    private companion object {
+        const val TEST_DB = "linklift_downloads_store_test.db"
     }
 
     @After
-    fun tearDown() = runBlocking {
-        store.clear()
+    fun tearDown() {
+        database.close()
+        InstrumentationRegistry.getInstrumentation().targetContext.deleteDatabase(TEST_DB)
     }
 
     @Test

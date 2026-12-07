@@ -187,4 +187,120 @@
     <string name="settings_playlist_limit">Playlist item limit</string>
     <string name="settings_playlist_limit_desc">Maximum number of items to load when analyzing playlists or bulk links.</string>
     <string name="settings_youtube_auth">YouTube &amp; Cookies Authentication</string>
+
+    <!-- Snackbar / toast messages from LinkLiftViewModel (#66) -->
+    <string name="msg_download_service_unavailable_now">Download service is unavailable on this device right now.</string>
+    <string name="msg_press_back_again_to_exit">Press back again to exit</string>
+    <string name="msg_wait_for_batch">Wait for the batch to finish before going back.</string>
+    <string name="msg_no_link_in_share">Couldn\'t find a link in what was shared.</string>
+    <string name="msg_received_links">Received %1$d links. Preparing your batch…</string>
+    <string name="msg_link_received">Link received. Checking it now…</string>
+    <string name="msg_paste_a_link">Paste a link to continue.</string>
+    <string name="msg_no_valid_links">No valid links found in what you pasted.</string>
+    <string name="msg_only_supported_links">Only YouTube and Instagram links are supported.</string>
+    <string name="batch_bulk_paste_label">Bulk paste</string>
+    <string name="msg_playlist_unreadable_check">Unable to read that playlist. Please check the link and try again.</string>
+    <string name="msg_playlist_unreadable">Unable to read that playlist.</string>
+    <string name="msg_analyze_failed">Unable to analyze that link.</string>
+    <string name="yt_auth_reason_analyze">YouTube requires authentication or session cookies to analyze and download this video without bot blocks.</string>
+    <string name="yt_auth_reason_playlist">YouTube playlist extraction was blocked by bot protection. Sign in with YouTube or import cookies to proceed.</string>
+    <string name="msg_analysis_cancelled">Analysis cancelled.</string>
+    <string name="msg_analyze_before_download">Analyze a link before downloading.</string>
+    <string name="msg_refreshing_link">Refreshing download link…</string>
+    <string name="msg_download_service_unavailable">Download service is unavailable on this device.</string>
+    <string name="msg_skipped_exists">Skipped: %1$s already exists in %2$s</string>
+    <string name="msg_download_queued">Download queued in %1$s</string>
+    <string name="msg_start_download_failed">Unable to start the download.</string>
+    <string name="format_mp3_audio">MP3 audio</string>
+    <string name="msg_no_playable_stream">Cannot download: No playable media stream found.</string>
+    <string name="action_converting">Converting</string>
+    <string name="action_merging">Merging</string>
+    <string name="action_downloading">Downloading</string>
+    <string name="msg_action_saving_to">%1$s %2$s • saving to %3$s</string>
+    <string name="msg_select_at_least_one">Select at least one item to download.</string>
+    <string name="msg_start_all_failed">Unable to start all downloads.</string>
+    <string name="msg_batch_cancelled_after">Batch cancelled after %1$d of %2$d. Already-queued downloads continue.</string>
+    <string name="msg_batch_cancelled">Batch cancelled.</string>
+    <string name="msg_no_batch">No batch ready to download.</string>
+    <string name="msg_batch_in_progress">Batch download is already in progress.</string>
+    <string name="batch_entry_skipped_exists">%1$s (already exists, skipped)</string>
+    <string name="batch_summary_queued">Queued %1$d of %2$d</string>
+    <string name="batch_summary_skipped">" • %1$d skipped (already exist)"</string>
+    <string name="batch_summary_failed">" • %1$d failed"</string>
+    <string name="batch_summary_saved_to">" • Saved to %1$s"</string>
+    <string name="msg_skipped_item_exists">Skipped %1$s (already exists)</string>
+    <string name="download_item_n_of_m">%1$s • Item %2$d of %3$d</string>
+    <string name="msg_clipboard_empty">Clipboard is empty</string>
+    <string name="msg_download_cancelled">Download cancelled.</string>
+    <string name="msg_retry_no_source">Cannot retry: Original source URL is unavailable for this download.</string>
+    <string name="msg_retrying_download">Retrying download for %1$s…</string>
+    <string name="msg_no_failed_to_retry">No failed downloads to retry.</string>
+    <string name="msg_no_failed_selected">No failed downloads selected.</string>
+    <string name="yt_auth_reason_download">YouTube requires authentication to download this video.</string>
+    <string name="msg_sign_in_to_retry">Sign in to YouTube to retry this download.</string>
+    <string name="msg_retry_no_playable_stream">Cannot retry download: No playable media stream found.</string>
+    <string name="yt_auth_reason_download_error">YouTube requires authentication to download this video: %1$s</string>
+    <string name="msg_no_media_streams">No media streams found to download.</string>
+    <string name="msg_download_restarted">Download restarted in %1$s</string>
+    <string name="msg_download_service_unavailable_short">Download service is unavailable.</string>
+    <string name="msg_restart_failed">Failed to restart download.</string>
+    <string name="msg_cannot_regenerate">This file is no longer on your device, and LinkLift doesn\'t have the original link to regenerate it.</string>
+    <string name="msg_cookies_import_failed">Failed to import cookies: %1$s</string>
+    <string name="msg_cookies_save_failed">Failed to save cookies: %1$s</string>
+    <string name="msg_cookies_cleared">YouTube cookies cleared.</string>
+    <string name="yt_auth_reason_default">YouTube authentication is required to access or download this stream.</string>
+    <plurals name="batch_links_pasted">
+        <item quantity="one">%1$d link pasted</item>
+        <item quantity="other">%1$d links pasted</item>
+    </plurals>
+    <plurals name="msg_merging_items">
+        <item quantity="one">Merging %1$d item • saving to %2$s</item>
+        <item quantity="other">Merging %1$d items • saving to %2$s</item>
+    </plurals>
+    <plurals name="msg_downloads_queued">
+        <item quantity="one">%1$d download queued in %2$s</item>
+        <item quantity="other">%1$d downloads queued in %2$s</item>
+    </plurals>
+    <plurals name="msg_retrying_failed">
+        <item quantity="one">Retrying %1$d failed download…</item>
+        <item quantity="other">Retrying %1$d failed downloads…</item>
+    </plurals>
+    <plurals name="msg_deleted_files">
+        <item quantity="one">Deleted %1$d file from storage.</item>
+        <item quantity="other">Deleted %1$d files from storage.</item>
+    </plurals>
+    <plurals name="msg_removed_tracked">
+        <item quantity="one">Removed %1$d tracked item. Files remain in %2$s.</item>
+        <item quantity="other">Removed %1$d tracked items. Files remain in %2$s.</item>
+    </plurals>
+    <plurals name="msg_cookies_imported">
+        <item quantity="one">Successfully imported %1$d cookie!</item>
+        <item quantity="other">Successfully imported %1$d cookies!</item>
+    </plurals>
+    <plurals name="msg_cookies_saved">
+        <item quantity="one">Successfully saved %1$d cookie!</item>
+        <item quantity="other">Successfully saved %1$d cookies!</item>
+    </plurals>
+
+    <!-- Download list status (#66) -->
+    <string name="download_untitled">Download %1$d</string>
+    <string name="download_status_pending">Waiting for network availability</string>
+    <string name="download_status_running">Downloading now</string>
+    <string name="download_status_paused">Paused by system or network policy</string>
+    <string name="download_status_saved_to">Saved to %1$s</string>
+    <string name="download_status_failed">Download failed (reason %1$d)</string>
+
+    <!-- Merge service notifications (#66). Job error texts stay in English: tests assert them. -->
+    <string name="merge_channel_name">Merge downloads</string>
+    <string name="merge_channel_description">Ongoing progress when LinkLift combines video and audio (1080p+). Appears while the foreground download is active.</string>
+    <string name="merge_state_starting">Starting</string>
+    <string name="merge_state_downloading_video">Downloading video</string>
+    <string name="merge_state_downloading_audio">Downloading audio</string>
+    <string name="merge_state_combining">Combining tracks</string>
+    <string name="merge_state_converting_mp3">Converting to MP3</string>
+    <string name="merge_state_saved">Saved</string>
+    <string name="merge_state_failed">Failed</string>
+    <string name="merge_state_cancelled">Cancelled</string>
+    <string name="merge_failure_notification_title">Couldn\'t finish download</string>
+    <string name="merge_error_not_enough_storage">Not enough free storage: needs about %1$s, %2$s available.</string>
 </resources>

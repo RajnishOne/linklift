@@ -98,12 +98,13 @@ internal fun BoxScope.VideoPlayerControlsOverlay(
         ) {
             // CC Subtitle Quick Toggle
             val hasCc = availableSubtitles.isNotEmpty()
+            val noCcMessage = stringResource(R.string.player_no_cc)
             IconButton(
                 onClick = {
                     if (hasCc) {
                         onSubtitleToggle()
                     } else {
-                        Toast.makeText(context, context.getString(R.string.player_no_cc), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, noCcMessage, Toast.LENGTH_SHORT).show()
                     }
                 },
                 modifier = Modifier.size(36.dp),
