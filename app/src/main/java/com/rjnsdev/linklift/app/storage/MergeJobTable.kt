@@ -12,8 +12,8 @@ import com.rjnsdev.linklift.app.MergeJobState
  * DataStore string on each change. Rows are never pruned: they are the Downloads history, and
  * Failed rows feed "Retry all" (#28).
  */
-internal class MergeJobTable(context: Context) {
-    private val database = LinkLiftDatabase.get(context)
+internal class MergeJobTable(private val database: LinkLiftDatabase) {
+    constructor(context: Context) : this(LinkLiftDatabase.get(context))
 
     fun loadAll(): Map<String, MergeJobRecord> {
         val db = database.readableDatabase

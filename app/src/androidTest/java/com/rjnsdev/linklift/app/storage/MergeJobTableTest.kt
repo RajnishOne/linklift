@@ -14,16 +14,26 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MergeJobTableTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    // Separate database file: never touches the app's real merge history.
+    private val database = LinkLiftDatabase.forTest(context, TEST_DB)
     private lateinit var table: MergeJobTable
 
     @Before
     fun setUp() {
-        table = MergeJobTable(InstrumentationRegistry.getInstrumentation().targetContext)
+        table = MergeJobTable(database)
         table.clear()
     }
 
     @After
-    fun tearDown() = table.clear()
+    fun tearDown() {
+        database.close()
+        context.deleteDatabase(TEST_DB)
+    }
+
+    private companion object {
+        const val TEST_DB = "linklift_merge_jobs_test.db"
+    }
 
     private fun job(id: String, state: MergeJobState = MergeJobState.Completed, subfolder: String? = "Music") =
         MergeJobRecord(

@@ -17,9 +17,9 @@ import org.json.JSONObject
  * SQLite-backed structured storage for tracking download metadata (source URLs, subfolders, timestamps),
  * replacing legacy ad-hoc JSON blobs in DataStore preferences.
  */
-class StructuredDownloadStore(context: Context) {
+class StructuredDownloadStore internal constructor(private val dbHelper: LinkLiftDatabase) {
 
-    private val dbHelper = LinkLiftDatabase.get(context)
+    constructor(context: Context) : this(LinkLiftDatabase.get(context))
 
     /**
      * Persist or update a download record.

@@ -26,14 +26,17 @@ class LegacyDownloadMigrationTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val file = File(context.filesDir, "datastore/legacy_migration_test.preferences_pb")
     private val dataStore = PreferenceDataStoreFactory.create(scope = scope) { file }
-    private val store = StructuredDownloadStore(context)
+    // Separate database file: never touches the app's real download tracking.
+    private val database = LinkLiftDatabase.forTest(context, "linklift_migration_test.db")
+    private val store = StructuredDownloadStore(database)
 
     @Before
     fun setUp() = runBlocking { store.clear(); Unit }
 
     @After
     fun tearDown() = runBlocking {
-        store.clear()
+        database.close()
+        context.deleteDatabase("linklift_migration_test.db")
         scope.cancel()
         file.delete()
         Unit

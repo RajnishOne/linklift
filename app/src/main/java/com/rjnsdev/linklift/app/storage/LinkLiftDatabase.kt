@@ -12,9 +12,9 @@ import android.database.sqlite.SQLiteOpenHelper
  * - 1: `downloads` (DownloadManager ids -> source URL / subfolder).
  * - 2: `merge_jobs` (merge-job history, previously one JSON string in DataStore, #56).
  */
-internal class LinkLiftDatabase private constructor(context: Context) : SQLiteOpenHelper(
+internal class LinkLiftDatabase private constructor(context: Context, name: String) : SQLiteOpenHelper(
     context,
-    DATABASE_NAME,
+    name,
     null,
     DATABASE_VERSION,
 ) {
@@ -82,7 +82,11 @@ internal class LinkLiftDatabase private constructor(context: Context) : SQLiteOp
 
         fun get(context: Context): LinkLiftDatabase =
             instance ?: synchronized(this) {
-                instance ?: LinkLiftDatabase(context.applicationContext).also { instance = it }
+                instance ?: LinkLiftDatabase(context.applicationContext, DATABASE_NAME).also { instance = it }
             }
+
+        /** A separate database file for instrumented tests, so they never touch the app's data. */
+        fun forTest(context: Context, name: String): LinkLiftDatabase =
+            LinkLiftDatabase(context.applicationContext, name)
     }
 }
