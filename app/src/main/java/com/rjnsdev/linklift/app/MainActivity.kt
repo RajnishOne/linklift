@@ -107,10 +107,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Back in the foreground: start merge jobs Android refused to start while in the
-        // background (#49).
-        MergeDownloadService.startDeferred(applicationContext)
         viewModel.onAppForeground()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Start merge jobs Android refused to start while the app was in the background (#49).
+        // onResume rather than onStart: by now the app is certainly foreground, so the start isn't
+        // refused again (a refused job would otherwise wait for the next return to the app).
+        MergeDownloadService.startDeferred(applicationContext)
     }
 
     override fun onStop() {
