@@ -2,6 +2,8 @@ package com.rjnsdev.linklift.app.util
 
 import com.rjnsdev.linklift.engine.download.*
 
+import com.rjnsdev.linklift.engine.model.*
+
 import com.rjnsdev.linklift.engine.util.*
 
 import com.rjnsdev.linklift.app.*
@@ -14,6 +16,8 @@ import android.content.Intent
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.os.StatFs
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import android.widget.Toast
@@ -213,5 +217,75 @@ internal fun findExistingBatchEntryFile(
         }
     }
     return null
+}
+
+internal data class BatchStorageEstimate(
+    val estimatedBytes: Long,
+    val knownDurationCount: Int,
+    val selectedCount: Int,
+)
+
+internal fun estimateBatchBitrateKbps(
+    audioOnly: Boolean,
+    qualityPreset: QualityPreset,
+): Int {
+    if (audioOnly) return 160
+    return when (qualityPreset) {
+        QualityPreset.BestQuality, QualityPreset.AskEveryTime -> 4000
+        QualityPreset.Res1080p -> 3500
+        QualityPreset.Res720p -> 1800
+        QualityPreset.Res480p -> 900
+        QualityPreset.Res360p, QualityPreset.SmallestFile -> 450
+    }
+}
+
+internal fun estimateBatchStorageBytes(
+    entries: List<LinkBatchEntry>,
+    selectedIndices: Set<Int>,
+    audioOnly: Boolean,
+    qualityPreset: QualityPreset,
+): BatchStorageEstimate? {
+    if (selectedIndices.isEmpty() || entries.isEmpty()) return null
+    var knownCount = 0
+    var knownDurationMs = 0L
+    var selectedCount = 0
+    for (idx in selectedIndices) {
+        val entry = entries.getOrNull(idx) ?: continue
+        selectedCount++
+        val dur = entry.durationMs
+        if (dur != null && dur > 0L) {
+            knownCount++
+            knownDurationMs += dur
+        }
+    }
+    if (selectedCount == 0 || knownCount == 0 || knownDurationMs <= 0L) return null
+
+    val avgDurationMs = knownDurationMs.toDouble() / knownCount.toDouble()
+    val totalDurationSec = (avgDurationMs * selectedCount) / 1000.0
+    val bitrateKbps = estimateBatchBitrateKbps(audioOnly, qualityPreset)
+    val bytes = ((totalDurationSec * bitrateKbps * 1000.0) / 8.0).toLong().coerceAtLeast(1L)
+    return BatchStorageEstimate(
+        estimatedBytes = bytes,
+        knownDurationCount = knownCount,
+        selectedCount = selectedCount,
+    )
+}
+
+internal fun isBatchStorageLow(
+    estimatedBytes: Long,
+    availableBytes: Long?,
+    headroomBytes: Long = 100L * 1024L * 1024L,
+): Boolean {
+    if (availableBytes == null || estimatedBytes <= 0L) return false
+    return estimatedBytes > availableBytes || (availableBytes - estimatedBytes) < headroomBytes
+}
+
+@Suppress("DEPRECATION")
+internal fun getAvailableDownloadStorageBytes(context: Context): Long? {
+    val downloadsDir = runCatching {
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+    }.getOrNull()
+    val probePath = downloadsDir?.takeIf { it.exists() }?.path ?: context.filesDir.path
+    return runCatching { StatFs(probePath).availableBytes }.getOrNull()
 }
 
