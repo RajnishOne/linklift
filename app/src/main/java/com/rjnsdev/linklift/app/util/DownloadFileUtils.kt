@@ -2,6 +2,8 @@ package com.rjnsdev.linklift.app.util
 
 import com.rjnsdev.linklift.engine.download.*
 
+import com.rjnsdev.linklift.engine.model.*
+
 import com.rjnsdev.linklift.engine.util.*
 
 import com.rjnsdev.linklift.app.*
@@ -213,5 +215,64 @@ internal fun findExistingBatchEntryFile(
         }
     }
     return null
+}
+
+internal fun selectBatchFormat(
+    formats: List<MediaFormat>,
+    preset: QualityPreset,
+    videoPref: VideoFormatPreference,
+    audioPref: AudioFormatPreference,
+    preferAudioOnly: Boolean,
+): MediaFormat? {
+    if (!preferAudioOnly) {
+        return chooseFormatForPreset(
+            formats = formats,
+            preset = preset,
+            videoPref = videoPref,
+            audioPref = audioPref,
+            preferAudioOnly = false,
+        )
+    }
+
+    val directAudio = formats.filter { it.isAudioOnly }
+    if (directAudio.isNotEmpty()) {
+        return chooseAudioFormat(directAudio, audioPref)
+    }
+
+    val pairedAudio = formats.mapNotNull { it.mergeAudio }
+    if (pairedAudio.isNotEmpty()) {
+        return chooseAudioFormat(pairedAudio, audioPref)
+    }
+
+    return formats
+        .filter { !it.isVideoOnly }
+        .minByOrNull { it.fileSizeBytes ?: ((it.height ?: Int.MAX_VALUE) * 100_000L + (it.tbr ?: Int.MAX_VALUE)) }
+        ?: formats.firstOrNull()
+}
+
+internal fun planBatchOutput(
+    format: MediaFormat?,
+    audioPref: AudioFormatPreference,
+    preferAudioOnly: Boolean,
+): PlannedOutput {
+    if (preferAudioOnly) {
+        if (format == null) {
+            val mp3 = audioPref == AudioFormatPreference.Mp3
+            return PlannedOutput(if (mp3) "mp3" else "m4a", if (mp3) "audio/mpeg" else "audio/mp4", mp3)
+        }
+        val mp3 = format.ext.equals("mp3", ignoreCase = true) || audioPref == AudioFormatPreference.Mp3
+        if (mp3) {
+            return PlannedOutput(ext = "mp3", mimeType = "audio/mpeg", isMp3 = true)
+        }
+        if (!format.isAudioOnly || format.ext.equals("mp4", ignoreCase = true)) {
+            return PlannedOutput(ext = "m4a", mimeType = "audio/mp4", isMp3 = false)
+        }
+        return planMergeOutput(format, audioPref)
+    }
+    return if (format != null) {
+        planMergeOutput(format, audioPref)
+    } else {
+        PlannedOutput("mp4", "video/mp4", false)
+    }
 }
 

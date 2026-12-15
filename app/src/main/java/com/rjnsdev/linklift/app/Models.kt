@@ -91,6 +91,7 @@ data class MergeDownloadRequest(
     val downloadThumbnails: Boolean = false,
     val videoDescription: String? = null,
     val downloadDescriptions: Boolean = false,
+    val extractAudioOnly: Boolean = false,
 ) : Parcelable
 
 sealed interface DownloadId : Parcelable {

@@ -23,6 +23,8 @@ import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rjnsdev.linklift.app.util.CookieHelper
+import com.rjnsdev.linklift.app.util.planBatchOutput
+import com.rjnsdev.linklift.app.util.selectBatchFormat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -718,10 +720,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         format: MediaFormat,
         subfolder: String? = null,
         isPriority: Boolean = false,
+        forceAudioOnly: Boolean = false,
     ) {
         val audioFormat = format.mergeAudio // might be null
-        val planned = planMergeOutput(format, uiState.value.settings.preferredAudioFormat)
+        val planned = planBatchOutput(format, uiState.value.settings.preferredAudioFormat, forceAudioOnly)
         val isMp3Requested = planned.isMp3
+        val isAudioJob = format.isAudioOnly || forceAudioOnly
+        val extractAudioOnly = forceAudioOnly && !format.isAudioOnly
         val outputMime = planned.mimeType
         val outputFileName = mergeOutputFileName(item, planned)
         val jobId = "merge-${System.currentTimeMillis()}-${(0..9999).random()}"
@@ -745,8 +750,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
         val effectiveOutputFileName = (resolution as? FileConflictResolution.Proceed)?.fileName ?: outputFileName
         val formatLabel = if (isMp3Requested) str(R.string.format_mp3_audio) else format.label
-        val videoUrl = if (format.isAudioOnly) "" else format.mediaUrl
-        val audioUrl = audioFormat?.mediaUrl ?: (if (format.isAudioOnly) format.mediaUrl else "")
+        val videoUrl = if (isAudioJob) "" else format.mediaUrl
+        val audioUrl = if (isAudioJob) (audioFormat?.mediaUrl ?: format.mediaUrl) else (audioFormat?.mediaUrl ?: "")
 
         val request = MergeDownloadRequest(
             jobId = jobId,
@@ -758,14 +763,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             videoUrl = videoUrl,
             videoExt = format.ext,
             videoHeaders = format.httpHeaders,
-            videoSize = if (format.isAudioOnly) 0L else (format.fileSizeBytes?.let {
+            videoSize = if (isAudioJob) 0L else (format.fileSizeBytes?.let {
                 val audioSize = audioFormat?.fileSizeBytes ?: 0L
                 if (audioSize > 0L && it > audioSize) it - audioSize else it
             } ?: 0L),
             audioUrl = audioUrl,
-            audioExt = audioFormat?.ext ?: (if (format.isAudioOnly) format.ext else ""),
-            audioHeaders = audioFormat?.httpHeaders ?: (if (format.isAudioOnly) format.httpHeaders else emptyMap()),
-            audioSize = audioFormat?.fileSizeBytes ?: (if (format.isAudioOnly) (format.fileSizeBytes ?: 0L) else 0L),
+            audioExt = if (isAudioJob) (audioFormat?.ext ?: format.ext) else (audioFormat?.ext ?: ""),
+            audioHeaders = if (isAudioJob) (audioFormat?.httpHeaders ?: format.httpHeaders) else (audioFormat?.httpHeaders ?: emptyMap()),
+            audioSize = if (isAudioJob) (audioFormat?.fileSizeBytes ?: format.fileSizeBytes ?: 0L) else (audioFormat?.fileSizeBytes ?: 0L),
             subfolder = effectiveSubfolder,
             isPriority = isPriority,
             conflictBehavior = uiState.value.settings.fileConflictBehavior.storageKey,
@@ -776,6 +781,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             downloadThumbnails = uiState.value.settings.downloadThumbnails,
             videoDescription = item.description,
             downloadDescriptions = uiState.value.settings.downloadDescriptions,
+            extractAudioOnly = extractAudioOnly,
         )
 
         if (!hasPlayableMediaUrls(format)) {
@@ -1189,7 +1195,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                         val videoPref = uiState.value.settings.preferredVideoFormat
                         val audioPref = uiState.value.settings.preferredAudioFormat
                         val preferAudioOnly = uiState.value.batchAudioOnly
-                        val chosen = chooseFormatForPreset(
+                        val chosen = selectBatchFormat(
                             formats = primary.formats,
                             preset = preset,
                             videoPref = videoPref,
@@ -1199,14 +1205,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
                         // 2. Post-resolve check: predict the exact output name. Uses the same
                         // planning as enqueueMergeJob so the prediction can't drift from it (#64).
-                        val planned = if (chosen != null) {
-                            planMergeOutput(chosen, audioPref)
-                        } else if (preferAudioOnly) {
-                            val mp3 = audioPref == AudioFormatPreference.Mp3
-                            PlannedOutput(if (mp3) "mp3" else "m4a", if (mp3) "audio/mpeg" else "audio/mp4", mp3)
-                        } else {
-                            PlannedOutput("mp4", "video/mp4", false)
-                        }
+                        val planned = planBatchOutput(chosen, audioPref, preferAudioOnly)
                         val outputFileName = mergeOutputFileName(primary, planned)
                         val resolution = FileConflictResolver.resolve(appContext, outputFileName, batchFolder, conflictPolicy, LinkLiftDownloadFolder)
                         if (resolution is FileConflictResolution.Skip) {
@@ -1214,10 +1213,12 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                             return@let true // Treated as handled without enqueuing
                         }
 
-                        val useMergeService = chosen != null && shouldDownloadWithMergeService(
-                            format = chosen,
-                            sourceUrl = entry.sourceUrl,
-                            audioPref = audioPref,
+                        val useMergeService = chosen != null && (
+                            preferAudioOnly || shouldDownloadWithMergeService(
+                                format = chosen,
+                                sourceUrl = entry.sourceUrl,
+                                audioPref = audioPref,
+                            )
                         )
                         if (useMergeService) {
                             runCatching {
@@ -1226,6 +1227,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                                     item = primary,
                                     format = chosen,
                                     subfolder = batchFolder,
+                                    forceAudioOnly = preferAudioOnly,
                                 )
                             }.isSuccess
                         } else {
