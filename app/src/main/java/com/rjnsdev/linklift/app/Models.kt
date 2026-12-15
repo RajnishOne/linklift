@@ -60,6 +60,8 @@ data class UserPreferences(
     val downloadThumbnails: Boolean = false,
     val downloadDescriptions: Boolean = false,
     val playlistItemLimit: PlaylistItemLimit = PlaylistItemLimit.Unlimited,
+    val numberPlaylistItems: Boolean = false,
+    val usePlaylistSubfolder: Boolean = true,
 ) {
     val effectiveDownloadPath: String
         get() = if (downloadSubfolder.isBlank()) "Download/LinkLift" else "Download/LinkLift/${downloadSubfolder.trim().trim('/')}"
@@ -185,6 +187,8 @@ data class LinkLiftUiState(
     val batch: LinkBatch? = null,
     val selectedBatchIndices: Set<Int> = emptySet(),
     val batchAudioOnly: Boolean = false,
+    val batchNumberItems: Boolean = false,
+    val batchUsePlaylistSubfolder: Boolean = true,
     val batchQualityPreset: QualityPreset? = null,
     val showBatchQualityDialog: Boolean = false,
     val pendingBatchDownloadAfterQuality: Boolean = false,

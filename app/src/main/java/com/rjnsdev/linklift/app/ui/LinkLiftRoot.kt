@@ -199,6 +199,8 @@ internal fun LinkLiftRoot(
                             onSelectAll = viewModel::selectAllBatchEntries,
                             onClear = viewModel::clearBatchSelection,
                             onAudioOnlyToggled = viewModel::setBatchAudioOnly,
+                            onNumberItemsToggled = viewModel::setBatchNumberItems,
+                            onUsePlaylistSubfolderToggled = viewModel::setBatchUsePlaylistSubfolder,
                             onOpenQualityDialog = { viewModel.openBatchQualityDialog(forPendingDownload = false) },
                             onSelectQualityPreset = { preset ->
                                 if (uiState.pendingBatchDownloadAfterQuality) {

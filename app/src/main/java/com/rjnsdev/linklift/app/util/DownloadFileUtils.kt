@@ -215,3 +215,48 @@ internal fun findExistingBatchEntryFile(
     return null
 }
 
+internal fun formatPlaylistEntryNumberPrefix(
+    zeroBasedIndex: Int,
+    totalEntries: Int,
+): String {
+    val safeIndex = zeroBasedIndex.coerceAtLeast(0)
+    val digits = maxOf(2, totalEntries.coerceAtLeast(1).toString().length)
+    return (safeIndex + 1).toString().padStart(digits, '0')
+}
+
+internal fun buildPlaylistItemFileTitle(
+    title: String,
+    zeroBasedIndex: Int,
+    totalEntries: Int,
+    includeNumberPrefix: Boolean,
+): String {
+    val cleanTitle = title.trim()
+    if (!includeNumberPrefix) return cleanTitle
+    val prefix = formatPlaylistEntryNumberPrefix(zeroBasedIndex, totalEntries)
+    return if (cleanTitle.isBlank()) prefix else "$prefix - $cleanTitle"
+}
+
+internal fun sanitizePlaylistFolderSegment(title: String?): String {
+    if (title.isNullOrBlank()) return ""
+    val singleSegment = title.replace('/', '_').replace('\\', '_')
+    return MergeDownloadService.sanitizeSubfolder(singleSegment)
+        .trimEnd('.', '_', ' ')
+}
+
+internal fun buildEffectiveBatchSubfolder(
+    baseSubfolder: String,
+    playlistTitle: String?,
+    usePlaylistSubfolder: Boolean,
+): String {
+    val cleanBase = MergeDownloadService.sanitizeSubfolder(baseSubfolder)
+    if (!usePlaylistSubfolder) return cleanBase
+    val playlistSegment = sanitizePlaylistFolderSegment(playlistTitle)
+    if (playlistSegment.isBlank()) return cleanBase
+    if (cleanBase.isBlank()) return playlistSegment
+
+    val maxSegmentLen = (80 - cleanBase.length - 1).coerceAtLeast(16)
+    val fittedSegment = playlistSegment.take(maxSegmentLen).trimEnd('.', '_', ' ')
+    if (fittedSegment.isBlank()) return cleanBase
+    return MergeDownloadService.sanitizeSubfolder("$cleanBase/$fittedSegment")
+}
+

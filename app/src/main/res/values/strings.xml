@@ -155,6 +155,8 @@
     <string name="batch_entries_count">Entries (%1$d)</string>
     <string name="batch_selected_count">%1$d selected</string>
     <string name="batch_clear">Clear</string>
+    <string name="batch_number_items">Number files in order (01, 02…)</string>
+    <string name="batch_use_playlist_subfolder">Save in playlist folder</string>
     <plurals name="batch_download_selected">
         <item quantity="one">Download %1$d %2$s</item>
         <item quantity="other">Download %1$d %2$ss</item>
@@ -186,6 +188,10 @@
     <string name="settings_file_exists_desc">Action to take when a file with the same name already exists in storage.</string>
     <string name="settings_playlist_limit">Playlist item limit</string>
     <string name="settings_playlist_limit_desc">Maximum number of items to load when analyzing playlists or bulk links.</string>
+    <string name="settings_number_playlist_items">Number playlist files</string>
+    <string name="settings_number_playlist_items_desc">Prefix playlist filenames with 01, 02, … to preserve playlist order.</string>
+    <string name="settings_use_playlist_subfolder">Create playlist subfolder</string>
+    <string name="settings_use_playlist_subfolder_desc">Save playlist downloads inside a folder named after the playlist.</string>
     <string name="settings_youtube_auth">YouTube &amp; Cookies Authentication</string>
 
     <!-- Snackbar / toast messages from LinkLiftViewModel (#66) -->

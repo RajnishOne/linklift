@@ -235,6 +235,26 @@ internal fun SettingsScreen(
         }
 
         item {
+            SettingSwitchCard(
+                icon = Icons.Rounded.PlayCircleOutline,
+                title = stringResource(R.string.settings_number_playlist_items),
+                subtitle = stringResource(R.string.settings_number_playlist_items_desc),
+                checked = preferences.numberPlaylistItems,
+                onCheckedChange = { onEvent(SettingsEvent.NumberPlaylistItemsChanged(it)) },
+            )
+        }
+
+        item {
+            SettingSwitchCard(
+                icon = Icons.Rounded.Folder,
+                title = stringResource(R.string.settings_use_playlist_subfolder),
+                subtitle = stringResource(R.string.settings_use_playlist_subfolder_desc),
+                checked = preferences.usePlaylistSubfolder,
+                onCheckedChange = { onEvent(SettingsEvent.UsePlaylistSubfolderChanged(it)) },
+            )
+        }
+
+        item {
             NeonCard {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -29,6 +29,8 @@ internal object PreferenceKeys {
     val downloadThumbnails = booleanPreferencesKey("download_thumbnails")
     val downloadDescriptions = booleanPreferencesKey("download_descriptions")
     val playlistItemLimit = stringPreferencesKey("playlist_item_limit")
+    val numberPlaylistItems = booleanPreferencesKey("number_playlist_items")
+    val usePlaylistSubfolder = booleanPreferencesKey("use_playlist_subfolder")
 }
 
 /** LinkLift saves into Download/LinkLift (engine apps each pass their own folder). */

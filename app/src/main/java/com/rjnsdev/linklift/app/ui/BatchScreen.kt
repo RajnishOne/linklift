@@ -43,6 +43,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,6 +71,7 @@ import com.rjnsdev.linklift.app.ui.theme.LinkLiftAccentBright
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftCard
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextMuted
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextSecondary
+import com.rjnsdev.linklift.app.util.buildEffectiveBatchSubfolder
 import com.rjnsdev.linklift.app.util.formatDuration
 
 @Composable
@@ -82,6 +85,8 @@ internal fun BatchScreen(
     onSelectTargetSubfolder: (String) -> Unit,
     onCreateSubfolder: (String) -> Unit,
     onAudioOnlyToggled: (Boolean) -> Unit = {},
+    onNumberItemsToggled: (Boolean) -> Unit = {},
+    onUsePlaylistSubfolderToggled: (Boolean) -> Unit = {},
     onOpenQualityDialog: () -> Unit = {},
     onSelectQualityPreset: (QualityPreset) -> Unit = {},
     onDismissQualityDialog: () -> Unit = {},
@@ -117,10 +122,15 @@ internal fun BatchScreen(
         )
     }
 
-    val destinationPath = if (uiState.targetSubfolder.isBlank()) {
+    val effectiveSubfolder = buildEffectiveBatchSubfolder(
+        baseSubfolder = uiState.targetSubfolder,
+        playlistTitle = batch.title.ifBlank { batch.uploader },
+        usePlaylistSubfolder = uiState.batchUsePlaylistSubfolder && batch.source == BatchSource.Playlist,
+    )
+    val destinationPath = if (effectiveSubfolder.isBlank()) {
         "Download/LinkLift"
     } else {
-        "Download/LinkLift/${uiState.targetSubfolder}"
+        "Download/LinkLift/$effectiveSubfolder"
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -399,6 +409,22 @@ internal fun BatchScreen(
                             onClick = { if (!isProcessing) showFolderDialog = true },
                         )
 
+                        BatchOptionToggleRow(
+                            label = stringResource(R.string.batch_number_items),
+                            checked = uiState.batchNumberItems,
+                            enabled = !isProcessing,
+                            onCheckedChange = onNumberItemsToggled,
+                        )
+
+                        if (batch.source == BatchSource.Playlist) {
+                            BatchOptionToggleRow(
+                                label = stringResource(R.string.batch_use_playlist_subfolder),
+                                checked = uiState.batchUsePlaylistSubfolder,
+                                enabled = !isProcessing,
+                                onCheckedChange = onUsePlaylistSubfolderToggled,
+                            )
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -511,6 +537,41 @@ internal fun BatchScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BatchOptionToggleRow(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (enabled) LinkLiftTextSecondary else LinkLiftTextMuted,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color(0xFF0F0F0F),
+                checkedTrackColor = Color.White,
+                uncheckedThumbColor = LinkLiftTextSecondary,
+                uncheckedTrackColor = LinkLiftCard,
+            ),
+        )
     }
 }
 
