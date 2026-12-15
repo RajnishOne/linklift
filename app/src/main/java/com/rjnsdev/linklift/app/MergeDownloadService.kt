@@ -636,7 +636,7 @@ class MergeDownloadService : Service() {
                     outputFile = mp3Temp,
                     title = title,
                     artist = null,
-                    bitrateKbps = 192,
+                    bitrateKbps = request.mp3BitrateKbps,
                     isCancelled = { currentJob?.isActive != true },
                 )
                 mp3Temp

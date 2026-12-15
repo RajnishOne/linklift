@@ -23,6 +23,7 @@ import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rjnsdev.linklift.app.util.CookieHelper
+import com.rjnsdev.linklift.app.util.chooseAudioFormatForQuality
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -250,7 +251,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 selectedBatchIndices = emptySet(),
                 batchProgress = null,
                 batchQualityPreset = null,
+                batchAudioFormat = null,
+                batchAudioQuality = null,
                 showBatchQualityDialog = false,
+                showBatchAudioDialog = false,
                 pendingBatchDownloadAfterQuality = false,
                 isFromShare = false,
             )
@@ -288,12 +292,20 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 }
                 val current = state.selectedFormatIdsByItem[index]
                 val selected = available.firstOrNull { it.formatId == current }
-                    ?: chooseFormatForPreset(
-                        formats = available,
-                        preset = state.settings.preferredQuality,
-                        videoPref = state.settings.preferredVideoFormat,
-                        audioPref = state.settings.preferredAudioFormat,
-                    )
+                    ?: if (enabled) {
+                        chooseAudioFormatForQuality(
+                            audioFormats = available,
+                            audioPref = state.settings.preferredAudioFormat,
+                            audioQuality = state.settings.preferredAudioQuality,
+                        )
+                    } else {
+                        chooseFormatForPreset(
+                            formats = available,
+                            preset = state.settings.preferredQuality,
+                            videoPref = state.settings.preferredVideoFormat,
+                            audioPref = state.settings.preferredAudioFormat,
+                        )
+                    }
                 index to selected?.formatId
             }
             val filtered = newSelections.mapNotNull { (idx, id) -> id?.let { idx to it } }.toMap()
@@ -450,7 +462,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                         selectedBatchIndices = defaultBatchSelection(batch),
                         batchProgress = null,
                         batchQualityPreset = null,
+                        batchAudioFormat = null,
+                        batchAudioQuality = null,
                         showBatchQualityDialog = false,
+                        showBatchAudioDialog = false,
                         pendingBatchDownloadAfterQuality = false,
                         preview = null,
                         analysisLatencyMs = latency,
@@ -718,9 +733,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         format: MediaFormat,
         subfolder: String? = null,
         isPriority: Boolean = false,
+        audioPrefOverride: AudioFormatPreference? = null,
+        audioQualityOverride: AudioQualityPreset? = null,
     ) {
         val audioFormat = format.mergeAudio // might be null
-        val planned = planMergeOutput(format, uiState.value.settings.preferredAudioFormat)
+        val effectiveAudioPref = audioPrefOverride ?: uiState.value.settings.preferredAudioFormat
+        val effectiveAudioQuality = audioQualityOverride ?: uiState.value.settings.preferredAudioQuality
+        val planned = planMergeOutput(format, effectiveAudioPref)
         val isMp3Requested = planned.isMp3
         val outputMime = planned.mimeType
         val outputFileName = mergeOutputFileName(item, planned)
@@ -776,6 +795,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             downloadThumbnails = uiState.value.settings.downloadThumbnails,
             videoDescription = item.description,
             downloadDescriptions = uiState.value.settings.downloadDescriptions,
+            mp3BitrateKbps = effectiveAudioQuality.mp3BitrateKbps,
         )
 
         if (!hasPlayableMediaUrls(format)) {
@@ -992,6 +1012,24 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun openBatchAudioDialog() {
+        _uiState.update { it.copy(showBatchAudioDialog = true) }
+    }
+
+    fun dismissBatchAudioDialog() {
+        _uiState.update { it.copy(showBatchAudioDialog = false) }
+    }
+
+    fun setBatchAudioOptions(format: AudioFormatPreference, quality: AudioQualityPreset) {
+        _uiState.update {
+            it.copy(
+                batchAudioFormat = format,
+                batchAudioQuality = quality,
+                showBatchAudioDialog = false,
+            )
+        }
+    }
+
     fun dismissBatchQualityDialog() {
         _uiState.update {
             it.copy(
@@ -1023,7 +1061,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 selectedBatchIndices = emptySet(),
                 batchProgress = null,
                 batchQualityPreset = null,
+                batchAudioFormat = null,
+                batchAudioQuality = null,
                 showBatchQualityDialog = false,
+                showBatchAudioDialog = false,
                 pendingBatchDownloadAfterQuality = false,
                 isFromShare = false,
             )
@@ -1053,7 +1094,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 selectedBatchIndices = emptySet(),
                 batchProgress = null,
                 batchQualityPreset = null,
+                batchAudioFormat = null,
+                batchAudioQuality = null,
                 showBatchQualityDialog = false,
+                showBatchAudioDialog = false,
                 pendingBatchDownloadAfterQuality = false,
                 isFromShare = false,
                 message = if (total > 0) {
@@ -1187,15 +1231,31 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                                 ?: QualityPreset.BestQuality
                         }
                         val videoPref = uiState.value.settings.preferredVideoFormat
-                        val audioPref = uiState.value.settings.preferredAudioFormat
+                        val audioPref = uiState.value.batchAudioFormat ?: uiState.value.settings.preferredAudioFormat
+                        val audioQuality = uiState.value.batchAudioQuality ?: uiState.value.settings.preferredAudioQuality
                         val preferAudioOnly = uiState.value.batchAudioOnly
-                        val chosen = chooseFormatForPreset(
-                            formats = primary.formats,
-                            preset = preset,
-                            videoPref = videoPref,
-                            audioPref = audioPref,
-                            preferAudioOnly = preferAudioOnly,
-                        )
+                        val chosen = if (preferAudioOnly) {
+                            val audioOnlyFormats = primary.formats.filter { it.isAudioOnly }
+                            if (audioOnlyFormats.isNotEmpty()) {
+                                chooseAudioFormatForQuality(audioOnlyFormats, audioPref, audioQuality)
+                            } else {
+                                chooseFormatForPreset(
+                                    formats = primary.formats,
+                                    preset = preset,
+                                    videoPref = videoPref,
+                                    audioPref = audioPref,
+                                    preferAudioOnly = true,
+                                )
+                            }
+                        } else {
+                            chooseFormatForPreset(
+                                formats = primary.formats,
+                                preset = preset,
+                                videoPref = videoPref,
+                                audioPref = audioPref,
+                                preferAudioOnly = false,
+                            )
+                        }
 
                         // 2. Post-resolve check: predict the exact output name. Uses the same
                         // planning as enqueueMergeJob so the prediction can't drift from it (#64).
@@ -1226,6 +1286,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                                     item = primary,
                                     format = chosen,
                                     subfolder = batchFolder,
+                                    audioPrefOverride = audioPref,
+                                    audioQualityOverride = audioQuality,
                                 )
                             }.isSuccess
                         } else {
@@ -1425,6 +1487,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsRepository.setPreferredAudioFormat(format) }
     }
 
+    fun updatePreferredAudioQuality(quality: AudioQualityPreset) {
+        viewModelScope.launch { settingsRepository.setPreferredAudioQuality(quality) }
+    }
+
     fun updateOnlineVideoPreview(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setOnlineVideoPreview(enabled) }
     }
@@ -1482,6 +1548,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             is SettingsEvent.PreferredPresetChanged -> updatePreferredQuality(event.preset)
             is SettingsEvent.PreferredVideoFormatChanged -> updatePreferredVideoFormat(event.format)
             is SettingsEvent.PreferredAudioFormatChanged -> updatePreferredAudioFormat(event.format)
+            is SettingsEvent.PreferredAudioQualityChanged -> updatePreferredAudioQuality(event.quality)
             is SettingsEvent.FileConflictBehaviorChanged -> updateFileConflictBehavior(event.behavior)
             is SettingsEvent.DownloadSubtitlesChanged -> updateDownloadSubtitles(event.enabled)
             is SettingsEvent.DownloadThumbnailsChanged -> updateDownloadThumbnails(event.enabled)

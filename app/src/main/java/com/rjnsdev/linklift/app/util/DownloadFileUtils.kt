@@ -2,6 +2,8 @@ package com.rjnsdev.linklift.app.util
 
 import com.rjnsdev.linklift.engine.download.*
 
+import com.rjnsdev.linklift.engine.model.*
+
 import com.rjnsdev.linklift.engine.util.*
 
 import com.rjnsdev.linklift.app.*
@@ -213,5 +215,52 @@ internal fun findExistingBatchEntryFile(
         }
     }
     return null
+}
+
+internal fun chooseAudioFormatForQuality(
+    audioFormats: List<MediaFormat>,
+    audioPref: AudioFormatPreference = AudioFormatPreference.Any,
+    audioQuality: AudioQualityPreset = AudioQualityPreset.BestQuality,
+): MediaFormat? {
+    if (audioFormats.isEmpty()) return null
+    fun matchesAudioPref(format: MediaFormat): Boolean = when (audioPref) {
+        AudioFormatPreference.Any -> true
+        AudioFormatPreference.M4a -> format.ext.equals("m4a", ignoreCase = true)
+        AudioFormatPreference.Opus -> format.ext.equals("webm", ignoreCase = true) || format.ext.equals("opus", ignoreCase = true)
+        AudioFormatPreference.Mp3 -> format.ext.equals("mp3", ignoreCase = true)
+    }
+
+    val matching = audioFormats.filter(::matchesAudioPref)
+    val pool = when {
+        matching.isNotEmpty() -> matching
+        audioPref == AudioFormatPreference.Mp3 -> audioFormats.filter { it.ext.equals("m4a", ignoreCase = true) }.ifEmpty { audioFormats }
+        else -> audioFormats
+    }
+
+    fun bitrate(f: MediaFormat): Int = f.abr ?: f.tbr ?: 0
+
+    return when (audioQuality) {
+        AudioQualityPreset.BestQuality -> {
+            pool.maxByOrNull { (it.abr ?: 0) * 1000L + (it.tbr ?: 0) }
+        }
+        AudioQualityPreset.SmallestFile -> {
+            val withSize = pool.filter { (it.fileSizeBytes ?: 0L) > 0L }
+            if (withSize.isNotEmpty()) {
+                withSize.minByOrNull { it.fileSizeBytes ?: Long.MAX_VALUE }
+            } else {
+                pool.minByOrNull { bitrate(it).takeIf { b -> b > 0 } ?: Int.MAX_VALUE }
+            }
+        }
+        AudioQualityPreset.High, AudioQualityPreset.Medium -> {
+            val target = audioQuality.targetBitrateKbps ?: 192
+            val withBitrate = pool.filter { bitrate(it) > 0 }
+            val atOrBelow = withBitrate.filter { bitrate(it) <= target }
+            if (atOrBelow.isNotEmpty()) {
+                atOrBelow.maxByOrNull { bitrate(it) }
+            } else {
+                withBitrate.minByOrNull { bitrate(it) } ?: pool.firstOrNull()
+            }
+        }
+    } ?: pool.first()
 }
 

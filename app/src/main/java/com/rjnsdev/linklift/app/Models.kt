@@ -43,12 +43,55 @@ enum class PlaylistItemLimit(
     }
 }
 
+enum class AudioQualityPreset(
+    val storageKey: String,
+    val label: String,
+    val description: String,
+    val targetBitrateKbps: Int? = null,
+    val mp3BitrateKbps: Int = 192,
+) {
+    BestQuality(
+        storageKey = "best_quality",
+        label = "Best quality",
+        description = "Always pick the highest-bitrate audio stream available.",
+        targetBitrateKbps = null,
+        mp3BitrateKbps = 256,
+    ),
+    High(
+        storageKey = "192k",
+        label = "High (192 kbps)",
+        description = "Target ~192 kbps for rich audio quality.",
+        targetBitrateKbps = 192,
+        mp3BitrateKbps = 192,
+    ),
+    Medium(
+        storageKey = "128k",
+        label = "Medium (128 kbps)",
+        description = "Target ~128 kbps for balanced quality and size.",
+        targetBitrateKbps = 128,
+        mp3BitrateKbps = 128,
+    ),
+    SmallestFile(
+        storageKey = "smallest_file",
+        label = "Smallest file",
+        description = "Optimize for minimal storage and lowest audio bitrate.",
+        targetBitrateKbps = null,
+        mp3BitrateKbps = 96,
+    );
+
+    companion object {
+        fun fromStorageKey(key: String?): AudioQualityPreset =
+            entries.firstOrNull { it.storageKey == key } ?: BestQuality
+    }
+}
+
 data class UserPreferences(
     val wifiOnly: Boolean = false,
     val completionNotifications: Boolean = true,
     val preferredQuality: QualityPreset = QualityPreset.BestQuality,
     val preferredVideoFormat: VideoFormatPreference = VideoFormatPreference.Any,
     val preferredAudioFormat: AudioFormatPreference = AudioFormatPreference.Any,
+    val preferredAudioQuality: AudioQualityPreset = AudioQualityPreset.BestQuality,
     val enableOnlineVideoPreview: Boolean = true,
     val downloadLocation: String = "Download/LinkLift",
     val downloadSubfolder: String = "",
@@ -91,6 +134,7 @@ data class MergeDownloadRequest(
     val downloadThumbnails: Boolean = false,
     val videoDescription: String? = null,
     val downloadDescriptions: Boolean = false,
+    val mp3BitrateKbps: Int = 192,
 ) : Parcelable
 
 sealed interface DownloadId : Parcelable {
@@ -186,7 +230,10 @@ data class LinkLiftUiState(
     val selectedBatchIndices: Set<Int> = emptySet(),
     val batchAudioOnly: Boolean = false,
     val batchQualityPreset: QualityPreset? = null,
+    val batchAudioFormat: AudioFormatPreference? = null,
+    val batchAudioQuality: AudioQualityPreset? = null,
     val showBatchQualityDialog: Boolean = false,
+    val showBatchAudioDialog: Boolean = false,
     val pendingBatchDownloadAfterQuality: Boolean = false,
     val batchProgress: BatchProgress? = null,
     val settings: UserPreferences = UserPreferences(),

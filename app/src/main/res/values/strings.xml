@@ -147,6 +147,7 @@
     <string name="batch_ask_every_time">Ask every time (tap to set)</string>
     <string name="batch_video">Video</string>
     <string name="batch_change_quality">Change quality</string>
+    <string name="batch_change_audio_options">Change audio format and quality</string>
     <string name="batch_audio_only">Audio only</string>
     <string name="batch_queuing">Queuing downloads…</string>
     <string name="batch_select_items_to_download">Select items to download</string>
@@ -182,6 +183,8 @@
     <string name="settings_preferred_video_codec_desc">When multiple formats match your target resolution (e.g. 1080p MP4 vs 1080p WebM).</string>
     <string name="settings_preferred_audio_codec">Preferred audio codec &amp; container</string>
     <string name="settings_preferred_audio_codec_desc">Default stream format when saving audio-only tracks.</string>
+    <string name="settings_target_audio_quality">Target audio quality</string>
+    <string name="settings_target_audio_quality_desc">Default bitrate / file size preference for audio-only downloads and MP3 conversion.</string>
     <string name="settings_file_exists">When file already exists</string>
     <string name="settings_file_exists_desc">Action to take when a file with the same name already exists in storage.</string>
     <string name="settings_playlist_limit">Playlist item limit</string>

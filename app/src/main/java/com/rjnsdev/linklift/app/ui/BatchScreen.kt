@@ -85,6 +85,9 @@ internal fun BatchScreen(
     onOpenQualityDialog: () -> Unit = {},
     onSelectQualityPreset: (QualityPreset) -> Unit = {},
     onDismissQualityDialog: () -> Unit = {},
+    onOpenAudioDialog: () -> Unit = {},
+    onSelectAudioOptions: (AudioFormatPreference, AudioQualityPreset) -> Unit = { _, _ -> },
+    onDismissAudioDialog: () -> Unit = {},
 ) {
     val batch = uiState.batch ?: return
     val selected = uiState.selectedBatchIndices
@@ -114,6 +117,18 @@ internal fun BatchScreen(
             selectedPreset = currentPreset,
             onSelectPreset = onSelectQualityPreset,
             onDismissRequest = onDismissQualityDialog,
+        )
+    }
+
+    if (uiState.showBatchAudioDialog) {
+        val currentAudioFormat = uiState.batchAudioFormat ?: uiState.settings.preferredAudioFormat
+        val currentAudioQuality = uiState.batchAudioQuality ?: uiState.settings.preferredAudioQuality
+
+        BatchAudioDialog(
+            selectedFormat = currentAudioFormat,
+            selectedQuality = currentAudioQuality,
+            onConfirm = onSelectAudioOptions,
+            onDismissRequest = onDismissAudioDialog,
         )
     }
 
@@ -312,8 +327,18 @@ internal fun BatchScreen(
                             }
 
                             // Audio option
+                            val audioFormatLabel = (uiState.batchAudioFormat ?: uiState.settings.preferredAudioFormat).label
+                            val audioQualityLabel = (uiState.batchAudioQuality ?: uiState.settings.preferredAudioQuality).label
                             Surface(
-                                onClick = { if (!isProcessing) onAudioOnlyToggled(true) },
+                                onClick = {
+                                    if (!isProcessing) {
+                                        if (!isAudio) {
+                                            onAudioOnlyToggled(true)
+                                        } else {
+                                            onOpenAudioDialog()
+                                        }
+                                    }
+                                },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (isAudio) Color.White.copy(alpha = 0.15f) else LinkLiftCard.copy(alpha = 0.6f),
@@ -341,11 +366,19 @@ internal fun BatchScreen(
                                             color = if (isAudio) Color.White else LinkLiftTextSecondary,
                                         )
                                         Text(
-                                            text = uiState.settings.preferredAudioFormat.label,
+                                            text = "$audioFormatLabel • $audioQualityLabel",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = LinkLiftTextSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (isAudio) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Tune,
+                                            contentDescription = stringResource(R.string.batch_change_audio_options),
+                                            tint = Color.White.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(16.dp),
                                         )
                                     }
                                 }
