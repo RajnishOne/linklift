@@ -138,7 +138,7 @@ To re-run for an existing tag: Actions -> Release -> Run workflow, input e.g. `v
 
 ```bash
 gh run watch "$(gh run list --workflow=release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
-gh release view v<versionName>          # app-release.apk attached, notes correct
+gh release view v<versionName>          # LinkLift-v<versionName>.apk attached, notes correct
 ```
 
 ---
