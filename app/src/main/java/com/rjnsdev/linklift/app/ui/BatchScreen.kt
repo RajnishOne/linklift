@@ -35,6 +35,8 @@ import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -42,6 +44,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -50,11 +53,23 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.rjnsdev.linklift.app.R
@@ -69,10 +84,15 @@ import com.rjnsdev.linklift.app.ui.FolderSelectionDialog
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftAccent
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftAccentBright
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftCard
+import com.rjnsdev.linklift.app.ui.theme.LinkLiftSurface
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextMuted
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextSecondary
+import com.rjnsdev.linklift.app.util.estimateBatchStorageBytes
+import com.rjnsdev.linklift.app.util.formatBytes
 import com.rjnsdev.linklift.app.util.buildEffectiveBatchSubfolder
 import com.rjnsdev.linklift.app.util.formatDuration
+import com.rjnsdev.linklift.app.util.getAvailableDownloadStorageBytes
+import com.rjnsdev.linklift.app.util.isBatchStorageLow
 
 @Composable
 internal fun BatchScreen(
@@ -100,7 +120,156 @@ internal fun BatchScreen(
     val progress = uiState.batchProgress
     val isProcessing = progress?.isActive == true
     var showFolderDialog by remember { mutableStateOf(false) }
+    var showLowStorageDialog by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val context = LocalContext.current
+
+    val effectiveQualityPreset = uiState.batchQualityPreset
+        ?: uiState.settings.preferredQuality.takeIf { it != QualityPreset.AskEveryTime }
+        ?: QualityPreset.BestQuality
+
+    val storageEstimate = remember(batch.entries, selected, uiState.batchAudioOnly, effectiveQualityPreset) {
+        estimateBatchStorageBytes(
+            entries = batch.entries,
+            selectedIndices = selected,
+            audioOnly = uiState.batchAudioOnly,
+            qualityPreset = effectiveQualityPreset,
+        )
+    }
+    // Free space is read off the main thread and refreshed on resume, when downloads start/finish
+    // and when the estimate inputs change, so it never goes stale.
+    var availableStorageBytes by remember { mutableStateOf<Long?>(null) }
+    var storageRefreshTick by remember { mutableIntStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) storageRefreshTick++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(
+        storageRefreshTick,
+        batch.sourceUrl,
+        selectedCount,
+        isProcessing,
+        uiState.batchAudioOnly,
+        effectiveQualityPreset,
+    ) {
+        availableStorageBytes = withContext(Dispatchers.IO) { getAvailableDownloadStorageBytes(context) }
+    }
+    val scope = rememberCoroutineScope()
+    val isStorageLow = storageEstimate != null && isBatchStorageLow(storageEstimate.peakBytes, availableStorageBytes)
+    // A blocking dialog on a mostly-guessed estimate is more annoying than useful.
+    val shouldWarnLowStorage = isStorageLow && storageEstimate?.isReliable == true
+
+    val triggerDownload: () -> Unit = {
+        if (isProcessing || storageEstimate == null) {
+            onDownload()
+        } else {
+            scope.launch {
+                // Re-read fresh free space right before deciding.
+                val fresh = withContext(Dispatchers.IO) { getAvailableDownloadStorageBytes(context) }
+                availableStorageBytes = fresh
+                if (storageEstimate.isReliable && fresh != null && storageEstimate.peakBytes > fresh) {
+                    showLowStorageDialog = true
+                } else {
+                    onDownload()
+                }
+            }
+        }
+    }
+
+    if (showLowStorageDialog && storageEstimate != null && availableStorageBytes != null) {
+        AlertDialog(
+            onDismissRequest = { showLowStorageDialog = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = LinkLiftSurface,
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = Color(0xFFFFB74D),
+                )
+            },
+            title = {
+                Text(
+                    text = stringResource(R.string.batch_low_storage_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = Color.White,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(
+                        R.string.batch_low_storage_desc,
+                        "~${formatBytes(storageEstimate.peakBytes)}",
+                        formatBytes(availableStorageBytes),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = LinkLiftTextSecondary,
+                )
+            },
+            confirmButton = {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (!uiState.batchAudioOnly) {
+                        Button(
+                            onClick = {
+                                showLowStorageDialog = false
+                                onOpenQualityDialog()
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = Color(0xFF0F0F0F),
+                            ),
+                        ) {
+                            Text(stringResource(R.string.batch_lower_quality))
+                        }
+                        TextButton(
+                            onClick = {
+                                showLowStorageDialog = false
+                                onAudioOnlyToggled(true)
+                            },
+                        ) {
+                            Text(stringResource(R.string.batch_switch_to_audio), color = Color.White)
+                        }
+                    } else {
+                        Button(
+                            onClick = { showLowStorageDialog = false },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = Color(0xFF0F0F0F),
+                            ),
+                        ) {
+                            Text(stringResource(R.string.batch_cancel))
+                        }
+                    }
+                    // Override action: visually distinct and separated from the safe actions.
+                    TextButton(
+                        onClick = {
+                            showLowStorageDialog = false
+                            onDownload()
+                        },
+                    ) {
+                        Text(
+                            stringResource(R.string.batch_download_anyway),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                if (!uiState.batchAudioOnly) {
+                    TextButton(onClick = { showLowStorageDialog = false }) {
+                        Text(stringResource(R.string.batch_cancel), color = LinkLiftTextSecondary)
+                    }
+                }
+            },
+        )
+    }
 
     if (showFolderDialog) {
         FolderSelectionDialog(
@@ -205,6 +374,15 @@ internal fun BatchScreen(
                                 InfoChip(title = "${batch.totalCount}", value = stringResource(R.string.batch_total_available), compact = true)
                             }
                             InfoChip(title = "$selectedCount", value = stringResource(R.string.batch_selected), compact = true)
+                            if (storageEstimate != null) {
+                                InfoChip(
+                                    title = "~${formatBytes(storageEstimate.estimatedBytes)}",
+                                    value = stringResource(
+                                        if (storageEstimate.isPartial) R.string.batch_est_size_partial else R.string.batch_est_size,
+                                    ),
+                                    compact = true,
+                                )
+                            }
                         }
                         if (batch.isTruncated) {
                             Text(
@@ -399,12 +577,72 @@ internal fun BatchScreen(
                 }
             }
 
+            if (shouldWarnLowStorage && storageEstimate != null && availableStorageBytes != null && !isProcessing) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFFFFB74D).copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, Color(0xFFFFB74D).copy(alpha = 0.45f)),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.WarningAmber,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFFB74D),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.batch_low_storage_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFFFE0B2),
+                                )
+                            }
+                            Text(
+                                text = stringResource(
+                                    R.string.batch_low_storage_desc,
+                                    "~${formatBytes(storageEstimate.peakBytes)}",
+                                    formatBytes(availableStorageBytes),
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LinkLiftTextSecondary,
+                            )
+                            if (!uiState.batchAudioOnly) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = onOpenQualityDialog,
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        Text(stringResource(R.string.batch_lower_quality), style = MaterialTheme.typography.labelMedium, color = Color.White)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onAudioOnlyToggled(true) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        Text(stringResource(R.string.batch_switch_to_audio), style = MaterialTheme.typography.labelMedium, color = Color.White)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // PRIMARY ACTIONS MOVED TO TOP!
             item {
                 NeonCard(contentPadding = PaddingValues(12.dp), shape = RoundedCornerShape(18.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = onDownload,
+                            onClick = triggerDownload,
                             modifier = Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(vertical = 12.dp),
                             enabled = !isProcessing && selectedCount > 0,
@@ -547,7 +785,7 @@ internal fun BatchScreen(
                 shadowElevation = 8.dp,
             ) {
                 Button(
-                    onClick = onDownload,
+                    onClick = triggerDownload,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color.White,

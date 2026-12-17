@@ -156,6 +156,13 @@
     <string name="batch_entries_count">Entries (%1$d)</string>
     <string name="batch_selected_count">%1$d selected</string>
     <string name="batch_clear">Clear</string>
+    <string name="batch_est_size">Est. size</string>
+    <string name="batch_est_size_partial">Est. size (partial)</string>
+    <string name="batch_low_storage_title">Low storage warning</string>
+    <string name="batch_low_storage_desc">Selected items need approx. %1$s, and only %2$s is available on device.</string>
+    <string name="batch_lower_quality">Lower quality</string>
+    <string name="batch_switch_to_audio">Switch to Audio</string>
+    <string name="batch_download_anyway">Download anyway</string>
     <string name="batch_number_items">Number files in order (01, 02…)</string>
     <string name="batch_use_playlist_subfolder">Save in playlist folder</string>
     <plurals name="batch_download_selected">

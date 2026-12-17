@@ -16,6 +16,8 @@ import android.content.Intent
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
+import android.os.StatFs
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import android.widget.Toast
@@ -215,6 +217,99 @@ internal fun findExistingBatchEntryFile(
         }
     }
     return null
+}
+
+internal data class BatchStorageEstimate(
+    /** Estimated final output size of the selected items. */
+    val estimatedBytes: Long,
+    val knownDurationCount: Int,
+    val selectedCount: Int,
+    /** Estimated peak need, including temporary merge space for video downloads. */
+    val peakBytes: Long = estimatedBytes,
+) {
+    /** True when some selected entries had no duration and were extrapolated from the average. */
+    val isPartial: Boolean get() = knownDurationCount < selectedCount
+
+    /** True when at least half of the selected entries had a known duration. */
+    val isReliable: Boolean get() = knownDurationCount * 2 >= selectedCount
+}
+
+/** Extra space needed on top of the output for temporary video+audio merge files (1.0 = none). */
+internal const val VIDEO_MERGE_TEMP_FACTOR = 1.25
+
+/** Free space that should remain after downloading before we start warning. */
+internal const val BATCH_STORAGE_HEADROOM_BYTES = 100L * 1024L * 1024L
+
+internal fun estimateBatchBitrateKbps(
+    audioOnly: Boolean,
+    qualityPreset: QualityPreset,
+): Int {
+    // TODO: follow the target-audio-quality preference once it exists.
+    if (audioOnly) return 160
+    return when (qualityPreset) {
+        // Conservative: 4K/8K sources can be far larger than 1080p.
+        QualityPreset.BestQuality, QualityPreset.AskEveryTime -> 12000
+        QualityPreset.Res1080p -> 3500
+        QualityPreset.Res720p -> 1800
+        QualityPreset.Res480p -> 900
+        QualityPreset.Res360p, QualityPreset.SmallestFile -> 450
+    }
+}
+
+internal fun estimateBatchStorageBytes(
+    entries: List<LinkBatchEntry>,
+    selectedIndices: Set<Int>,
+    audioOnly: Boolean,
+    qualityPreset: QualityPreset,
+): BatchStorageEstimate? {
+    if (selectedIndices.isEmpty() || entries.isEmpty()) return null
+    var knownCount = 0
+    var knownDurationMs = 0L
+    var selectedCount = 0
+    for (idx in selectedIndices) {
+        val entry = entries.getOrNull(idx) ?: continue
+        selectedCount++
+        val dur = entry.durationMs
+        if (dur != null && dur > 0L) {
+            knownCount++
+            knownDurationMs += dur
+        }
+    }
+    if (selectedCount == 0 || knownCount == 0 || knownDurationMs <= 0L) return null
+
+    val avgDurationMs = knownDurationMs.toDouble() / knownCount.toDouble()
+    val totalDurationSec = (avgDurationMs * selectedCount) / 1000.0
+    val bitrateKbps = estimateBatchBitrateKbps(audioOnly, qualityPreset)
+    val bytes = ((totalDurationSec * bitrateKbps * 1000.0) / 8.0).toLong().coerceAtLeast(1L)
+    val peak = if (audioOnly) bytes else (bytes * VIDEO_MERGE_TEMP_FACTOR).toLong()
+    return BatchStorageEstimate(
+        estimatedBytes = bytes,
+        knownDurationCount = knownCount,
+        selectedCount = selectedCount,
+        peakBytes = peak,
+    )
+}
+
+internal fun isBatchStorageLow(
+    estimatedBytes: Long,
+    availableBytes: Long?,
+    headroomBytes: Long = BATCH_STORAGE_HEADROOM_BYTES,
+): Boolean {
+    if (availableBytes == null || estimatedBytes <= 0L) return false
+    return estimatedBytes > availableBytes || (availableBytes - estimatedBytes) < headroomBytes
+}
+
+/**
+ * Free bytes on the volume downloads are written to. LinkLift saves through MediaStore into the
+ * primary shared Downloads folder (no user-selected SAF tree), so that volume is measured.
+ * Returns null when it cannot be resolved so no warning is shown.
+ */
+@Suppress("DEPRECATION")
+internal fun getAvailableDownloadStorageBytes(context: Context): Long? {
+    val downloadsDir = runCatching {
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+    }.getOrNull()?.takeIf { it.exists() } ?: return null
+    return runCatching { StatFs(downloadsDir.path).availableBytes }.getOrNull()
 }
 
 private const val MAX_SUBFOLDER_LENGTH = 80
