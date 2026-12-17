@@ -156,6 +156,7 @@
     <string name="batch_selected_count">%1$d selected</string>
     <string name="batch_clear">Clear</string>
     <string name="batch_est_size">Est. size</string>
+    <string name="batch_est_size_partial">Est. size (partial)</string>
     <string name="batch_low_storage_title">Low storage warning</string>
     <string name="batch_low_storage_desc">Selected items need approx. %1$s, and only %2$s is available on device.</string>
     <string name="batch_lower_quality">Lower quality</string>
