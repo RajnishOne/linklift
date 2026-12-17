@@ -287,3 +287,97 @@ internal fun chooseAudioOnlyFormat(
     val audioOnly = formats.filter { it.isAudioOnly }
     return if (audioOnly.isNotEmpty()) chooseAudioFormatForQuality(audioOnly, audioPref, audioQuality) else fallback()
 }
+
+internal fun selectBatchFormat(
+    formats: List<MediaFormat>,
+    preset: QualityPreset,
+    videoPref: VideoFormatPreference,
+    audioPref: AudioFormatPreference,
+    preferAudioOnly: Boolean,
+): MediaFormat? {
+    if (!preferAudioOnly) {
+        return chooseFormatForPreset(
+            formats = formats,
+            preset = preset,
+            videoPref = videoPref,
+            audioPref = audioPref,
+            preferAudioOnly = false,
+        )
+    }
+
+    val directAudio = formats.filter { it.isAudioOnly }
+    if (directAudio.isNotEmpty()) {
+        return chooseAudioFormat(directAudio, audioPref)
+    }
+
+    val pairedAudio = formats.mapNotNull { it.mergeAudio }.distinctBy { it.formatId }
+    if (pairedAudio.isNotEmpty()) {
+        return chooseAudioFormat(pairedAudio, audioPref)
+    }
+
+    // Last resort: a muxed (non video-only) format whose audio track gets extracted.
+    // Video-only formats have no audio to extract, so return null when nothing else exists.
+    val candidates = formats.filter { !it.isVideoOnly && !it.isAudioOnly }
+    if (candidates.isEmpty()) return null
+    // Compare one unit across all candidates: real size when every candidate reports it,
+    // otherwise bitrate, then height.
+    return if (candidates.all { it.fileSizeBytes != null }) {
+        candidates.minByOrNull { it.fileSizeBytes!! }
+    } else {
+        candidates.minWithOrNull(
+            compareBy<MediaFormat> { it.tbr ?: Int.MAX_VALUE }
+                .thenBy { it.height ?: Int.MAX_VALUE },
+        )
+    }
+}
+
+/**
+ * Whether a batch item must go through MergeDownloadService. In audio-only mode this is only
+ * required when audio has to be extracted from a video container or the container renamed;
+ * plain direct-audio formats keep the normal routing.
+ */
+internal fun shouldUseMergeServiceForBatch(
+    chosen: MediaFormat?,
+    sourceUrl: String,
+    audioPref: AudioFormatPreference,
+    preferAudioOnly: Boolean,
+): Boolean {
+    if (chosen == null) return false
+    if (preferAudioOnly) {
+        val needsExtraction = !chosen.isAudioOnly && chosen.mergeAudio == null
+        val needsContainerChange = chosen.isAudioOnly && chosen.ext.equals("mp4", ignoreCase = true)
+        if (needsExtraction || needsContainerChange) return true
+    }
+    return shouldDownloadWithMergeService(
+        format = chosen,
+        sourceUrl = sourceUrl,
+        audioPref = audioPref,
+    )
+}
+
+internal fun planBatchOutput(
+    format: MediaFormat?,
+    audioPref: AudioFormatPreference,
+    preferAudioOnly: Boolean,
+): PlannedOutput {
+    if (preferAudioOnly) {
+        if (format == null) {
+            val mp3 = audioPref == AudioFormatPreference.Mp3
+            return PlannedOutput(if (mp3) "mp3" else "m4a", if (mp3) "audio/mpeg" else "audio/mp4", mp3)
+        }
+        val mp3 = format.ext.equals("mp3", ignoreCase = true) || audioPref == AudioFormatPreference.Mp3
+        if (mp3) {
+            return PlannedOutput(ext = "mp3", mimeType = "audio/mpeg", isMp3 = true)
+        }
+        if (!format.isAudioOnly || format.ext.equals("mp4", ignoreCase = true)) {
+            return PlannedOutput(ext = "m4a", mimeType = "audio/mp4", isMp3 = false)
+        }
+        return planMergeOutput(format, audioPref)
+    }
+    return if (format != null) {
+        planMergeOutput(format, audioPref)
+    } else {
+        PlannedOutput("mp4", "video/mp4", false)
+    }
+}
+
