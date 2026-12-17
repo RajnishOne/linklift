@@ -239,15 +239,49 @@ internal fun selectBatchFormat(
         return chooseAudioFormat(directAudio, audioPref)
     }
 
-    val pairedAudio = formats.mapNotNull { it.mergeAudio }
+    val pairedAudio = formats.mapNotNull { it.mergeAudio }.distinctBy { it.formatId }
     if (pairedAudio.isNotEmpty()) {
         return chooseAudioFormat(pairedAudio, audioPref)
     }
 
-    return formats
-        .filter { !it.isVideoOnly }
-        .minByOrNull { it.fileSizeBytes ?: ((it.height ?: Int.MAX_VALUE) * 100_000L + (it.tbr ?: Int.MAX_VALUE)) }
-        ?: formats.firstOrNull()
+    // Last resort: a muxed (non video-only) format whose audio track gets extracted.
+    // Video-only formats have no audio to extract, so return null when nothing else exists.
+    val candidates = formats.filter { !it.isVideoOnly && !it.isAudioOnly }
+    if (candidates.isEmpty()) return null
+    // Compare one unit across all candidates: real size when every candidate reports it,
+    // otherwise bitrate, then height.
+    return if (candidates.all { it.fileSizeBytes != null }) {
+        candidates.minByOrNull { it.fileSizeBytes!! }
+    } else {
+        candidates.minWithOrNull(
+            compareBy<MediaFormat> { it.tbr ?: Int.MAX_VALUE }
+                .thenBy { it.height ?: Int.MAX_VALUE },
+        )
+    }
+}
+
+/**
+ * Whether a batch item must go through MergeDownloadService. In audio-only mode this is only
+ * required when audio has to be extracted from a video container or the container renamed;
+ * plain direct-audio formats keep the normal routing.
+ */
+internal fun shouldUseMergeServiceForBatch(
+    chosen: MediaFormat?,
+    sourceUrl: String,
+    audioPref: AudioFormatPreference,
+    preferAudioOnly: Boolean,
+): Boolean {
+    if (chosen == null) return false
+    if (preferAudioOnly) {
+        val needsExtraction = !chosen.isAudioOnly && chosen.mergeAudio == null
+        val needsContainerChange = chosen.isAudioOnly && chosen.ext.equals("mp4", ignoreCase = true)
+        if (needsExtraction || needsContainerChange) return true
+    }
+    return shouldDownloadWithMergeService(
+        format = chosen,
+        sourceUrl = sourceUrl,
+        audioPref = audioPref,
+    )
 }
 
 internal fun planBatchOutput(

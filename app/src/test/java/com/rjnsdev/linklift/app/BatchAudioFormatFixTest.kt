@@ -2,6 +2,7 @@ package com.rjnsdev.linklift.app
 
 import com.rjnsdev.linklift.app.util.planBatchOutput
 import com.rjnsdev.linklift.app.util.selectBatchFormat
+import com.rjnsdev.linklift.app.util.shouldUseMergeServiceForBatch
 import com.rjnsdev.linklift.engine.model.AudioFormatPreference
 import com.rjnsdev.linklift.engine.model.MediaFormat
 import com.rjnsdev.linklift.engine.model.MediaKind
@@ -10,6 +11,7 @@ import com.rjnsdev.linklift.engine.model.VideoFormatPreference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -102,5 +104,76 @@ class BatchAudioFormatFixTest {
         val planned = planBatchOutput(audioMp4, AudioFormatPreference.Any, preferAudioOnly = true)
         assertEquals("m4a", planned.ext)
         assertEquals("audio/mp4", planned.mimeType)
+    }
+
+    private fun select(
+        formats: List<MediaFormat>,
+        audioPref: AudioFormatPreference = AudioFormatPreference.Any,
+        preset: QualityPreset = QualityPreset.BestQuality,
+    ) = selectBatchFormat(formats, preset, VideoFormatPreference.Any, audioPref, preferAudioOnly = true)
+
+    @Test
+    fun selectBatchFormat_noFormatsReturnsNull() {
+        assertNull(select(emptyList()))
+    }
+
+    @Test
+    fun selectBatchFormat_videoOnlyWithoutAudioReturnsNull() {
+        val videoOnly = fmt(id = "137", ext = "mp4", isAudioOnly = false, isVideoOnly = true, height = 1080)
+        assertNull(select(listOf(videoOnly)))
+    }
+
+    @Test
+    fun selectBatchFormat_fallbackSkipsVideoOnlyAndPicksSmallestProgressive() {
+        val videoOnly = fmt(id = "137", ext = "mp4", isAudioOnly = false, isVideoOnly = true, height = 144, tbr = 10)
+        val big = fmt(id = "22", ext = "mp4", isAudioOnly = false, height = 720, tbr = 2000)
+        val small = fmt(id = "18", ext = "mp4", isAudioOnly = false, height = 360, tbr = 500)
+        assertEquals("18", select(listOf(videoOnly, big, small))?.formatId)
+    }
+
+    @Test
+    fun selectBatchFormat_audioOnlyWebmWithMp3AndAnyPrefs() {
+        val webm = fmt(id = "251", ext = "webm", isAudioOnly = true)
+        val mp3Chosen = select(listOf(webm), AudioFormatPreference.Mp3)
+        assertEquals("251", mp3Chosen?.formatId)
+        assertEquals("mp3", planBatchOutput(mp3Chosen, AudioFormatPreference.Mp3, true).ext)
+
+        val anyChosen = select(listOf(webm), AudioFormatPreference.Any)
+        assertEquals("251", anyChosen?.formatId)
+        assertEquals("webm", planBatchOutput(anyChosen, AudioFormatPreference.Any, true).ext)
+    }
+
+    @Test
+    fun selectBatchFormat_worksForEveryPreset() {
+        val m4a = fmt(id = "140", ext = "m4a", isAudioOnly = true)
+        QualityPreset.values().forEach { preset ->
+            assertEquals("140", select(listOf(m4a), preset = preset)?.formatId)
+        }
+    }
+
+    @Test
+    fun selectBatchFormat_duplicatePairedAudioStillChosen() {
+        val shared = fmt(id = "140", ext = "m4a", isAudioOnly = true)
+        val formats = listOf(
+            fmt(id = "137", ext = "mp4", isAudioOnly = false, isVideoOnly = true, mergeAudio = shared),
+            fmt(id = "136", ext = "mp4", isAudioOnly = false, isVideoOnly = true, height = 720, mergeAudio = shared),
+        )
+        assertEquals("140", select(formats)?.formatId)
+    }
+
+    @Test
+    fun shouldUseMergeServiceForBatch_directAudioKeepsNormalRouting() {
+        val m4a = fmt(id = "140", ext = "m4a", isAudioOnly = true)
+        assertFalse(shouldUseMergeServiceForBatch(m4a, "https://example.com/a", AudioFormatPreference.Any, true))
+        assertTrue(shouldUseMergeServiceForBatch(m4a, "https://example.com/a", AudioFormatPreference.Mp3, true))
+    }
+
+    @Test
+    fun shouldUseMergeServiceForBatch_videoContainerAndMp4AudioNeedMerge() {
+        val progressive = fmt(id = "18", ext = "mp4", isAudioOnly = false)
+        val audioMp4 = fmt(id = "140", ext = "mp4", isAudioOnly = true)
+        assertTrue(shouldUseMergeServiceForBatch(progressive, "https://example.com/a", AudioFormatPreference.Any, true))
+        assertTrue(shouldUseMergeServiceForBatch(audioMp4, "https://example.com/a", AudioFormatPreference.Any, true))
+        assertFalse(shouldUseMergeServiceForBatch(null, "https://example.com/a", AudioFormatPreference.Any, true))
     }
 }

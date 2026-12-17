@@ -812,6 +812,12 @@ class MergeDownloadService : Service() {
                 throw IllegalStateException("No audio track found in downloaded stream")
             }
 
+            val trackMime = trackFormat.getString(android.media.MediaFormat.KEY_MIME).orEmpty()
+            // MPEG-4 muxer only accepts AAC here; webm vorbis/opus would throw or yield broken files.
+            if (!trackMime.equals("audio/mp4a-latm", ignoreCase = true)) {
+                throw IllegalStateException("Audio codec $trackMime cannot be saved as M4A")
+            }
+
             extractor.selectTrack(audioTrackIndex)
             val outTrackIndex = muxer.addTrack(trackFormat)
             muxer.start()
@@ -819,6 +825,7 @@ class MergeDownloadService : Service() {
             val buffer = java.nio.ByteBuffer.allocateDirect(512 * 1024)
             val info = android.media.MediaCodec.BufferInfo()
             var lastPts = -1L
+            var samplesWritten = 0
             while (true) {
                 if (isCancelled()) throw kotlinx.coroutines.CancellationException("Audio extraction cancelled")
                 buffer.clear()
@@ -836,15 +843,17 @@ class MergeDownloadService : Service() {
                 buffer.position(0)
                 buffer.limit(size)
                 muxer.writeSampleData(outTrackIndex, buffer, info)
+                samplesWritten++
                 extractor.advance()
             }
+            if (samplesWritten == 0) {
+                throw IllegalStateException("Downloaded stream contains no audio samples")
+            }
+            muxer.stop()
             success = true
         } finally {
             runCatching { extractor.release() }
-            runCatching {
-                if (success) muxer.stop()
-                muxer.release()
-            }
+            runCatching { muxer.release() }
             if (!success && outputFile.exists()) outputFile.delete()
         }
     }

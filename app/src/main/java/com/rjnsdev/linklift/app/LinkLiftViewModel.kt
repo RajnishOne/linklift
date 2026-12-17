@@ -25,6 +25,7 @@ import androidx.lifecycle.viewModelScope
 import com.rjnsdev.linklift.app.util.CookieHelper
 import com.rjnsdev.linklift.app.util.planBatchOutput
 import com.rjnsdev.linklift.app.util.selectBatchFormat
+import com.rjnsdev.linklift.app.util.shouldUseMergeServiceForBatch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1203,6 +1204,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                             preferAudioOnly = preferAudioOnly,
                         )
 
+                        if (preferAudioOnly && chosen == null) {
+                            // No format with an audio track (e.g. only video-only streams): fail early
+                            // instead of downloading a video that cannot be converted.
+                            android.util.Log.w("LinkLiftViewModel", "Batch audio-only: no audio-capable format for ${entry.sourceUrl}")
+                            return@let false
+                        }
+
                         // 2. Post-resolve check: predict the exact output name. Uses the same
                         // planning as enqueueMergeJob so the prediction can't drift from it (#64).
                         val planned = planBatchOutput(chosen, audioPref, preferAudioOnly)
@@ -1213,14 +1221,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                             return@let true // Treated as handled without enqueuing
                         }
 
-                        val useMergeService = chosen != null && (
-                            preferAudioOnly || shouldDownloadWithMergeService(
-                                format = chosen,
-                                sourceUrl = entry.sourceUrl,
-                                audioPref = audioPref,
-                            )
+                        val useMergeService = shouldUseMergeServiceForBatch(
+                            chosen = chosen,
+                            sourceUrl = entry.sourceUrl,
+                            audioPref = audioPref,
+                            preferAudioOnly = preferAudioOnly,
                         )
-                        if (useMergeService) {
+                        if (useMergeService && chosen != null) {
                             runCatching {
                                 enqueueMergeJob(
                                     sourceUrl = entry.sourceUrl,
