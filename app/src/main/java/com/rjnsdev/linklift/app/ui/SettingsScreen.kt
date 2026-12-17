@@ -313,7 +313,7 @@ internal fun SettingsScreen(
                         }
                     }
 
-                    // Section 3: Preferred Audio Codec
+                    // Section 3: Preferred Audio Codec & Quality
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = stringResource(R.string.settings_preferred_audio_codec),
@@ -352,6 +352,60 @@ internal fun SettingsScreen(
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                             color = if (isSelected) Color.White else LinkLiftTextSecondary,
                                             textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Section 3b: Target Audio Quality
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = stringResource(R.string.settings_target_audio_quality),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_target_audio_quality_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LinkLiftTextSecondary,
+                        )
+                        AudioQualityPreset.entries.forEach { quality ->
+                            val isSelected = preferences.preferredAudioQuality == quality
+                            Surface(
+                                onClick = { onEvent(SettingsEvent.PreferredAudioQualityChanged(quality)) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isSelected) Color.White.copy(alpha = 0.15f) else LinkLiftCard.copy(alpha = 0.6f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) Color.White else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = quality.icon(),
+                                        contentDescription = null,
+                                        tint = if (isSelected) Color.White else LinkLiftTextSecondary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(quality.labelRes),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) Color.White else LinkLiftTextSecondary,
+                                        )
+                                        Text(
+                                            text = stringResource(quality.descriptionRes),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = LinkLiftTextMuted,
                                         )
                                     }
                                 }

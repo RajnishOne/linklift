@@ -18,6 +18,7 @@ internal object PreferenceKeys {
     val preferredQuality = stringPreferencesKey("preferred_quality")
     val preferredVideoFormat = stringPreferencesKey("preferred_video_format")
     val preferredAudioFormat = stringPreferencesKey("preferred_audio_format")
+    val preferredAudioQuality = stringPreferencesKey("preferred_audio_quality")
     val enableOnlineVideoPreview = booleanPreferencesKey("enable_online_video_preview")
     val downloadIds = stringSetPreferencesKey("download_ids")
     val downloadSourceUrls = stringPreferencesKey("download_source_urls")

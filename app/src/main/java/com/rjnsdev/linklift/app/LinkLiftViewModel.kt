@@ -23,6 +23,8 @@ import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rjnsdev.linklift.app.util.CookieHelper
+import com.rjnsdev.linklift.app.util.chooseAudioFormatForQuality
+import com.rjnsdev.linklift.app.util.chooseAudioOnlyFormat
 import com.rjnsdev.linklift.app.util.planBatchOutput
 import com.rjnsdev.linklift.app.util.selectBatchFormat
 import com.rjnsdev.linklift.app.util.shouldUseMergeServiceForBatch
@@ -253,7 +255,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 selectedBatchIndices = emptySet(),
                 batchProgress = null,
                 batchQualityPreset = null,
+                batchAudioFormat = null,
+                batchAudioQuality = null,
                 showBatchQualityDialog = false,
+                showBatchAudioDialog = false,
                 pendingBatchDownloadAfterQuality = false,
                 isFromShare = false,
             )
@@ -291,12 +296,22 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 }
                 val current = state.selectedFormatIdsByItem[index]
                 val selected = available.firstOrNull { it.formatId == current }
-                    ?: chooseFormatForPreset(
-                        formats = available,
-                        preset = state.settings.preferredQuality,
-                        videoPref = state.settings.preferredVideoFormat,
-                        audioPref = state.settings.preferredAudioFormat,
-                    )
+                    ?: if (enabled) {
+                        // Single-link preview has no batch overrides (those are cleared with the
+                        // batch), so the saved settings are the correct source here.
+                        chooseAudioFormatForQuality(
+                            audioFormats = available,
+                            audioPref = state.settings.preferredAudioFormat,
+                            audioQuality = state.settings.preferredAudioQuality,
+                        )
+                    } else {
+                        chooseFormatForPreset(
+                            formats = available,
+                            preset = state.settings.preferredQuality,
+                            videoPref = state.settings.preferredVideoFormat,
+                            audioPref = state.settings.preferredAudioFormat,
+                        )
+                    }
                 index to selected?.formatId
             }
             val filtered = newSelections.mapNotNull { (idx, id) -> id?.let { idx to it } }.toMap()
@@ -453,7 +468,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                         selectedBatchIndices = defaultBatchSelection(batch),
                         batchProgress = null,
                         batchQualityPreset = null,
+                        batchAudioFormat = null,
+                        batchAudioQuality = null,
                         showBatchQualityDialog = false,
+                        showBatchAudioDialog = false,
                         pendingBatchDownloadAfterQuality = false,
                         preview = null,
                         analysisLatencyMs = latency,
@@ -721,10 +739,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         format: MediaFormat,
         subfolder: String? = null,
         isPriority: Boolean = false,
+        audioPrefOverride: AudioFormatPreference? = null,
+        audioQualityOverride: AudioQualityPreset? = null,
         forceAudioOnly: Boolean = false,
     ) {
         val audioFormat = format.mergeAudio // might be null
-        val planned = planBatchOutput(format, uiState.value.settings.preferredAudioFormat, forceAudioOnly)
+        val effectiveAudioPref = audioPrefOverride ?: uiState.value.settings.preferredAudioFormat
+        val effectiveAudioQuality = audioQualityOverride ?: uiState.value.settings.preferredAudioQuality
+        val planned = planBatchOutput(format, effectiveAudioPref, forceAudioOnly)
         val isMp3Requested = planned.isMp3
         val isAudioJob = format.isAudioOnly || forceAudioOnly
         val extractAudioOnly = forceAudioOnly && !format.isAudioOnly
@@ -782,6 +804,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             downloadThumbnails = uiState.value.settings.downloadThumbnails,
             videoDescription = item.description,
             downloadDescriptions = uiState.value.settings.downloadDescriptions,
+            mp3BitrateKbps = effectiveAudioQuality.mp3BitrateKbps,
             extractAudioOnly = extractAudioOnly,
         )
 
@@ -977,7 +1000,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setBatchAudioOnly(enabled: Boolean) {
-        _uiState.update { it.copy(batchAudioOnly = enabled) }
+        // Turning audio-only off also drops the batch audio overrides: the batch video path reads
+        // batchAudioFormat too (e.g. a leftover MP3 pick would change video output), and a later
+        // re-enable should start from the saved settings again.
+        _uiState.update {
+            if (enabled) it.copy(batchAudioOnly = true)
+            else it.copy(batchAudioOnly = false, batchAudioFormat = null, batchAudioQuality = null)
+        }
     }
 
     fun setBatchQualityPreset(preset: QualityPreset) {
@@ -995,6 +1024,24 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 showBatchQualityDialog = true,
                 pendingBatchDownloadAfterQuality = forPendingDownload,
+            )
+        }
+    }
+
+    fun openBatchAudioDialog() {
+        _uiState.update { it.copy(showBatchAudioDialog = true) }
+    }
+
+    fun dismissBatchAudioDialog() {
+        _uiState.update { it.copy(showBatchAudioDialog = false) }
+    }
+
+    fun setBatchAudioOptions(format: AudioFormatPreference, quality: AudioQualityPreset) {
+        _uiState.update {
+            it.copy(
+                batchAudioFormat = format,
+                batchAudioQuality = quality,
+                showBatchAudioDialog = false,
             )
         }
     }
@@ -1030,7 +1077,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 selectedBatchIndices = emptySet(),
                 batchProgress = null,
                 batchQualityPreset = null,
+                batchAudioFormat = null,
+                batchAudioQuality = null,
                 showBatchQualityDialog = false,
+                showBatchAudioDialog = false,
                 pendingBatchDownloadAfterQuality = false,
                 isFromShare = false,
             )
@@ -1060,7 +1110,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 selectedBatchIndices = emptySet(),
                 batchProgress = null,
                 batchQualityPreset = null,
+                batchAudioFormat = null,
+                batchAudioQuality = null,
                 showBatchQualityDialog = false,
+                showBatchAudioDialog = false,
                 pendingBatchDownloadAfterQuality = false,
                 isFromShare = false,
                 message = if (total > 0) {
@@ -1194,15 +1247,28 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                                 ?: QualityPreset.BestQuality
                         }
                         val videoPref = uiState.value.settings.preferredVideoFormat
-                        val audioPref = uiState.value.settings.preferredAudioFormat
+                        val audioPref = uiState.value.batchAudioFormat ?: uiState.value.settings.preferredAudioFormat
+                        val audioQuality = uiState.value.batchAudioQuality ?: uiState.value.settings.preferredAudioQuality
                         val preferAudioOnly = uiState.value.batchAudioOnly
-                        val chosen = selectBatchFormat(
-                            formats = primary.formats,
-                            preset = preset,
-                            videoPref = videoPref,
-                            audioPref = audioPref,
-                            preferAudioOnly = preferAudioOnly,
-                        )
+                        val chosen = if (preferAudioOnly) {
+                            chooseAudioOnlyFormat(primary.formats, audioPref, audioQuality) {
+                                selectBatchFormat(
+                                    formats = primary.formats,
+                                    preset = preset,
+                                    videoPref = videoPref,
+                                    audioPref = audioPref,
+                                    preferAudioOnly = true,
+                                )
+                            }
+                        } else {
+                            selectBatchFormat(
+                                formats = primary.formats,
+                                preset = preset,
+                                videoPref = videoPref,
+                                audioPref = audioPref,
+                                preferAudioOnly = false,
+                            )
+                        }
 
                         if (preferAudioOnly && chosen == null) {
                             // No format with an audio track (e.g. only video-only streams): fail early
@@ -1234,6 +1300,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                                     item = primary,
                                     format = chosen,
                                     subfolder = batchFolder,
+                                    audioPrefOverride = audioPref,
+                                    audioQualityOverride = audioQuality,
                                     forceAudioOnly = preferAudioOnly,
                                 )
                             }.isSuccess
@@ -1366,6 +1434,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 audioSize = if (isAudio) size else 0L,
                 subfolder = subfolder,
                 conflictBehavior = FileConflictBehavior.Overwrite.storageKey,
+                mp3BitrateKbps = uiState.value.settings.preferredAudioQuality.mp3BitrateKbps,
             ),
         )
     }
@@ -1434,6 +1503,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsRepository.setPreferredAudioFormat(format) }
     }
 
+    fun updatePreferredAudioQuality(quality: AudioQualityPreset) {
+        viewModelScope.launch { settingsRepository.setPreferredAudioQuality(quality) }
+    }
+
     fun updateOnlineVideoPreview(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setOnlineVideoPreview(enabled) }
     }
@@ -1491,6 +1564,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             is SettingsEvent.PreferredPresetChanged -> updatePreferredQuality(event.preset)
             is SettingsEvent.PreferredVideoFormatChanged -> updatePreferredVideoFormat(event.format)
             is SettingsEvent.PreferredAudioFormatChanged -> updatePreferredAudioFormat(event.format)
+            is SettingsEvent.PreferredAudioQualityChanged -> updatePreferredAudioQuality(event.quality)
             is SettingsEvent.FileConflictBehaviorChanged -> updateFileConflictBehavior(event.behavior)
             is SettingsEvent.DownloadSubtitlesChanged -> updateDownloadSubtitles(event.enabled)
             is SettingsEvent.DownloadThumbnailsChanged -> updateDownloadThumbnails(event.enabled)
@@ -1672,13 +1746,25 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             val videoPref = uiState.value.settings.preferredVideoFormat
             val audioPref = uiState.value.settings.preferredAudioFormat
 
-            val chosen = chooseFormatForPreset(
-                formats = primary.formats,
-                preset = preset,
-                videoPref = videoPref,
-                audioPref = audioPref,
-                preferAudioOnly = preferAudioOnly,
-            ) ?: primary.formats.firstOrNull()
+            val chosen = (if (preferAudioOnly) {
+                chooseAudioOnlyFormat(primary.formats, audioPref, uiState.value.settings.preferredAudioQuality) {
+                    chooseFormatForPreset(
+                        formats = primary.formats,
+                        preset = preset,
+                        videoPref = videoPref,
+                        audioPref = audioPref,
+                        preferAudioOnly = true,
+                    )
+                }
+            } else {
+                chooseFormatForPreset(
+                    formats = primary.formats,
+                    preset = preset,
+                    videoPref = videoPref,
+                    audioPref = audioPref,
+                    preferAudioOnly = false,
+                )
+            }) ?: primary.formats.firstOrNull()
 
             val useMergeService = chosen != null && shouldDownloadWithMergeService(
                 format = chosen,
