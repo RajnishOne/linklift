@@ -23,6 +23,8 @@ import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rjnsdev.linklift.app.util.CookieHelper
+import com.rjnsdev.linklift.app.util.buildEffectiveBatchSubfolder
+import com.rjnsdev.linklift.app.util.buildPlaylistItemFileTitle
 import com.rjnsdev.linklift.app.util.chooseAudioFormatForQuality
 import com.rjnsdev.linklift.app.util.chooseAudioOnlyFormat
 import com.rjnsdev.linklift.app.util.planBatchOutput
@@ -459,13 +461,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                     analyzeLink(rawUrl = singleUrl)
                     return@launch
                 }
-                val suggestedSubfolder = MergeDownloadService.sanitizeSubfolder(batch.title.ifBlank { batch.uploader })
-                    .takeIf { it.isNotBlank() } ?: uiState.value.settings.downloadSubfolder
                 _uiState.update {
                     it.copy(
                         currentScreen = AppScreen.Batch,
                         batch = batch,
                         selectedBatchIndices = defaultBatchSelection(batch),
+                        batchAudioOnly = false,
+                        batchNumberItems = batch.source == BatchSource.Playlist && it.settings.numberPlaylistItems,
+                        batchUsePlaylistSubfolder = batch.source == BatchSource.Playlist && it.settings.usePlaylistSubfolder,
                         batchProgress = null,
                         batchQualityPreset = null,
                         batchAudioFormat = null,
@@ -475,7 +478,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                         pendingBatchDownloadAfterQuality = false,
                         preview = null,
                         analysisLatencyMs = latency,
-                        targetSubfolder = suggestedSubfolder,
+                        targetSubfolder = initialBatchSubfolder(batch, it.settings),
                     )
                 }
             } catch (cancellation: CancellationException) {
@@ -501,21 +504,35 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun showBatchPreview(batch: LinkBatch) {
-        val suggestedSubfolder = MergeDownloadService.sanitizeSubfolder(batch.title.ifBlank { batch.uploader })
-            .takeIf { it.isNotBlank() } ?: uiState.value.settings.downloadSubfolder
+        val isPlaylist = batch.source == BatchSource.Playlist
         _uiState.update {
             it.copy(
                 currentScreen = AppScreen.Batch,
                 batch = batch,
                 selectedBatchIndices = defaultBatchSelection(batch),
                 batchAudioOnly = false,
+                batchNumberItems = isPlaylist && it.settings.numberPlaylistItems,
+                batchUsePlaylistSubfolder = isPlaylist && it.settings.usePlaylistSubfolder,
                 batchProgress = null,
                 preview = null,
                 analysisStartedAt = null,
                 analysisLatencyMs = null,
-                targetSubfolder = suggestedSubfolder,
+                targetSubfolder = initialBatchSubfolder(batch, it.settings),
             )
         }
+    }
+
+    /**
+     * Playlists with the nested-playlist-folder option use the configured base folder (the playlist
+     * folder is appended at download time). Other batches (bulk paste, playlists with the option off)
+     * keep the older behaviour of a folder named after the batch title/uploader.
+     */
+    private fun initialBatchSubfolder(batch: LinkBatch, settings: UserPreferences): String {
+        if (batch.source == BatchSource.Playlist && settings.usePlaylistSubfolder) {
+            return settings.downloadSubfolder
+        }
+        return MergeDownloadService.sanitizeSubfolder(batch.title.ifBlank { batch.uploader })
+            .takeIf { it.isNotBlank() } ?: settings.downloadSubfolder
     }
 
     private fun defaultBatchSelection(batch: LinkBatch): Set<Int> {
@@ -739,6 +756,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         format: MediaFormat,
         subfolder: String? = null,
         isPriority: Boolean = false,
+        outputTitleOverride: String? = null,
         audioPrefOverride: AudioFormatPreference? = null,
         audioQualityOverride: AudioQualityPreset? = null,
         forceAudioOnly: Boolean = false,
@@ -751,7 +769,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val isAudioJob = format.isAudioOnly || forceAudioOnly
         val extractAudioOnly = forceAudioOnly && !format.isAudioOnly
         val outputMime = planned.mimeType
-        val outputFileName = mergeOutputFileName(item, planned)
+        val fileItem = if (outputTitleOverride.isNullOrBlank()) item else item.copy(title = outputTitleOverride)
+        val outputFileName = mergeOutputFileName(fileItem, planned)
         val jobId = "merge-${System.currentTimeMillis()}-${(0..9999).random()}"
         val effectiveSubfolder = subfolder ?: uiState.value.targetSubfolder.takeIf { it.isNotBlank() } ?: uiState.value.settings.downloadSubfolder
         val downloadLoc = defaultDownloadLocation(effectiveSubfolder)
@@ -779,7 +798,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val request = MergeDownloadRequest(
             jobId = jobId,
             sourceUrl = sourceUrl,
-            title = item.title,
+            title = fileItem.title,
             description = formatLabel,
             outputFileName = effectiveOutputFileName,
             mimeType = outputMime,
@@ -1009,6 +1028,27 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setBatchNumberItems(enabled: Boolean) {
+        _uiState.update { it.copy(batchNumberItems = enabled) }
+    }
+
+    fun setBatchUsePlaylistSubfolder(enabled: Boolean) {
+        _uiState.update { current ->
+            val batch = current.batch
+            if (batch == null) return@update current.copy(batchUsePlaylistSubfolder = enabled)
+            // Re-derive the suggested folder only if the user has not picked a custom one.
+            val previousDefault = initialBatchSubfolder(
+                batch,
+                current.settings.copy(usePlaylistSubfolder = current.batchUsePlaylistSubfolder),
+            )
+            val newDefault = initialBatchSubfolder(batch, current.settings.copy(usePlaylistSubfolder = enabled))
+            current.copy(
+                batchUsePlaylistSubfolder = enabled,
+                targetSubfolder = if (current.targetSubfolder == previousDefault) newDefault else current.targetSubfolder,
+            )
+        }
+    }
+
     fun setBatchQualityPreset(preset: QualityPreset) {
         _uiState.update {
             it.copy(
@@ -1140,10 +1180,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
-        val selectedEntries = state.selectedBatchIndices
+        val selectedIndexedEntries = state.selectedBatchIndices
             .sorted()
-            .mapNotNull { batch.entries.getOrNull(it) }
-        if (selectedEntries.isEmpty()) {
+            .mapNotNull { idx -> batch.entries.getOrNull(idx)?.let { idx to it } }
+        if (selectedIndexedEntries.isEmpty()) {
             _uiState.update { it.copy(message = str(R.string.msg_select_at_least_one)) }
             return
         }
@@ -1161,7 +1201,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        val batchFolder = state.targetSubfolder.takeIf { it.isNotBlank() } ?: state.settings.downloadSubfolder
+        val baseBatchFolder = state.targetSubfolder.takeIf { it.isNotBlank() } ?: state.settings.downloadSubfolder
+        val usePlaylistSubfolder = state.batchUsePlaylistSubfolder && batch.source == BatchSource.Playlist
+        val numberItems = state.batchNumberItems && batch.source == BatchSource.Playlist
+        val batchFolder = buildEffectiveBatchSubfolder(
+            baseSubfolder = baseBatchFolder,
+            playlistTitle = batch.title.ifBlank { batch.uploader },
+            usePlaylistSubfolder = usePlaylistSubfolder,
+        )
         val batchLocation = defaultDownloadLocation(batchFolder)
 
         batchProcessingJob?.cancel()
@@ -1169,11 +1216,11 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             _uiState.update {
                 it.copy(
                     batchProgress = BatchProgress(
-                        total = selectedEntries.size,
+                        total = selectedIndexedEntries.size,
                         processed = 0,
                         succeeded = 0,
                         failed = 0,
-                        currentTitle = selectedEntries.firstOrNull()?.title,
+                        currentTitle = selectedIndexedEntries.firstOrNull()?.second?.title,
                     ),
                 )
             }
@@ -1182,15 +1229,21 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             var skipped = 0
             var failed = 0
             try {
-                selectedEntries.forEachIndexed { index, entry ->
+                selectedIndexedEntries.forEachIndexed { processedIndex, (batchIndex, entry) ->
                     ensureActive()
                     val conflictPolicy = uiState.value.settings.fileConflictBehavior
 
                     // 1. Pre-check: skip resolution & download immediately if file already exists in target subfolder
                     if (conflictPolicy == FileConflictBehavior.Skip) {
+                        val preCheckTitle = buildPlaylistItemFileTitle(
+                            title = entry.title,
+                            zeroBasedIndex = batchIndex,
+                            totalEntries = batch.entries.size,
+                            includeNumberPrefix = numberItems,
+                        )
                         val existingPreUri = findExistingBatchEntryFile(
                             context = appContext,
-                            title = entry.title,
+                            title = preCheckTitle,
                             sourceUrl = entry.sourceUrl,
                             isAudioOnly = uiState.value.batchAudioOnly,
                             subfolder = batchFolder,
@@ -1200,14 +1253,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                             succeeded++
                             _uiState.update { current ->
                                 val existing = current.batchProgress ?: BatchProgress(
-                                    total = selectedEntries.size,
+                                    total = selectedIndexedEntries.size,
                                     processed = 0,
                                     succeeded = 0,
                                     failed = 0,
                                 )
                                 current.copy(
                                     batchProgress = existing.copy(
-                                        processed = index + 1,
+                                        processed = processedIndex + 1,
                                         succeeded = succeeded,
                                         failed = failed,
                                         currentTitle = str(R.string.batch_entry_skipped_exists, entry.title),
@@ -1220,7 +1273,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
                     _uiState.update { current ->
                         val existing = current.batchProgress ?: BatchProgress(
-                            total = selectedEntries.size,
+                            total = selectedIndexedEntries.size,
                             processed = 0,
                             succeeded = 0,
                             failed = 0,
@@ -1280,7 +1333,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                         // 2. Post-resolve check: predict the exact output name. Uses the same
                         // planning as enqueueMergeJob so the prediction can't drift from it (#64).
                         val planned = planBatchOutput(chosen, audioPref, preferAudioOnly)
-                        val outputFileName = mergeOutputFileName(primary, planned)
+                        val resolvedFileTitle = buildPlaylistItemFileTitle(
+                            title = primary.title.ifBlank { entry.title },
+                            zeroBasedIndex = batchIndex,
+                            totalEntries = batch.entries.size,
+                            includeNumberPrefix = numberItems,
+                        )
+                        val outputFileName = mergeOutputFileName(primary.copy(title = resolvedFileTitle), planned)
                         val resolution = FileConflictResolver.resolve(appContext, outputFileName, batchFolder, conflictPolicy, LinkLiftDownloadFolder)
                         if (resolution is FileConflictResolution.Skip) {
                             skipped++
@@ -1300,13 +1359,18 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                                     item = primary,
                                     format = chosen,
                                     subfolder = batchFolder,
+                                    outputTitleOverride = if (numberItems) resolvedFileTitle else null,
                                     audioPrefOverride = audioPref,
                                     audioQualityOverride = audioQuality,
                                     forceAudioOnly = preferAudioOnly,
                                 )
                             }.isSuccess
                         } else {
-                            val resolved = resolveItemForDownload(primary, chosen?.formatId)
+                            val resolved = resolveItemForDownload(
+                                item = primary,
+                                formatId = chosen?.formatId,
+                                titleOverride = if (numberItems) resolvedFileTitle else null,
+                            )
                             runCatching {
                                 enqueuePreviewItems(
                                     sourceUrl = entry.sourceUrl,
@@ -1322,14 +1386,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
                     _uiState.update { current ->
                         val existing = current.batchProgress ?: BatchProgress(
-                            total = selectedEntries.size,
+                            total = selectedIndexedEntries.size,
                             processed = 0,
                             succeeded = 0,
                             failed = 0,
                         )
                         current.copy(
                             batchProgress = existing.copy(
-                                processed = index + 1,
+                                processed = processedIndex + 1,
                                 succeeded = succeeded,
                                 failed = failed,
                                 currentTitle = entry.title,
@@ -1346,7 +1410,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             batchProcessingJob = null
             val batchMsg = buildString {
                 val queued = (succeeded - skipped).coerceAtLeast(0)
-                append(str(R.string.batch_summary_queued, queued, selectedEntries.size))
+                append(str(R.string.batch_summary_queued, queued, selectedIndexedEntries.size))
                 if (skipped > 0) append(str(R.string.batch_summary_skipped, skipped))
                 if (failed > 0) append(str(R.string.batch_summary_failed, failed))
                 append(str(R.string.batch_summary_saved_to, batchLocation))
@@ -1371,15 +1435,17 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     private fun resolveItemForDownload(
         item: PreviewMediaItem,
         formatId: String?,
+        titleOverride: String? = null,
     ): PreviewMediaItem {
         val selected = item.formats.firstOrNull { it.formatId == formatId }
             ?: item.formats.firstOrNull { !it.isAudioOnly }
             ?: item.formats.firstOrNull()
             ?: return item
 
-        val baseFileName = item.fileName.substringBeforeLast(".", item.fileName).ifBlank {
-            item.title
-        }
+        val baseFileName = titleOverride?.takeIf { it.isNotBlank() }
+            ?: item.fileName.substringBeforeLast(".", item.fileName).ifBlank {
+                item.title
+            }
         val newFileName = buildSafeFileName(
             title = baseFileName,
             ext = selected.ext,
@@ -1531,6 +1597,14 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsRepository.setPlaylistItemLimit(limit) }
     }
 
+    fun updateNumberPlaylistItems(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setNumberPlaylistItems(enabled) }
+    }
+
+    fun updateUsePlaylistSubfolder(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setUsePlaylistSubfolder(enabled) }
+    }
+
     fun setTargetSubfolder(subfolder: String) {
         _uiState.update { it.copy(targetSubfolder = MergeDownloadService.sanitizeSubfolder(subfolder)) }
     }
@@ -1570,6 +1644,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             is SettingsEvent.DownloadThumbnailsChanged -> updateDownloadThumbnails(event.enabled)
             is SettingsEvent.DownloadDescriptionsChanged -> updateDownloadDescriptions(event.enabled)
             is SettingsEvent.PlaylistItemLimitChanged -> updatePlaylistItemLimit(event.limit)
+            is SettingsEvent.NumberPlaylistItemsChanged -> updateNumberPlaylistItems(event.enabled)
+            is SettingsEvent.UsePlaylistSubfolderChanged -> updateUsePlaylistSubfolder(event.enabled)
             SettingsEvent.SignInYouTube -> onSignInYouTube()
             SettingsEvent.ImportCookiesFile -> onImportCookiesFile()
             SettingsEvent.ImportCookiesClipboard -> {

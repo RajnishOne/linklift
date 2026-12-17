@@ -22,6 +22,8 @@ sealed interface SettingsEvent {
     data class DownloadThumbnailsChanged(val enabled: Boolean) : SettingsEvent
     data class DownloadDescriptionsChanged(val enabled: Boolean) : SettingsEvent
     data class PlaylistItemLimitChanged(val limit: PlaylistItemLimit) : SettingsEvent
+    data class NumberPlaylistItemsChanged(val enabled: Boolean) : SettingsEvent
+    data class UsePlaylistSubfolderChanged(val enabled: Boolean) : SettingsEvent
     data object SignInYouTube : SettingsEvent
     data object ImportCookiesFile : SettingsEvent
     data object ImportCookiesClipboard : SettingsEvent

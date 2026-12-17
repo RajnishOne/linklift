@@ -46,6 +46,8 @@ class SettingsRepository(context: Context) {
                 downloadThumbnails = prefs[PreferenceKeys.downloadThumbnails] ?: false,
                 downloadDescriptions = prefs[PreferenceKeys.downloadDescriptions] ?: false,
                 playlistItemLimit = PlaylistItemLimit.fromStorageKey(prefs[PreferenceKeys.playlistItemLimit]),
+                numberPlaylistItems = prefs[PreferenceKeys.numberPlaylistItems] ?: false,
+                usePlaylistSubfolder = prefs[PreferenceKeys.usePlaylistSubfolder] ?: true,
             )
         }
         // The mapping reads the cookie file (CookieHelper); keep it off the main thread.
@@ -67,6 +69,8 @@ class SettingsRepository(context: Context) {
     suspend fun setDownloadThumbnails(enabled: Boolean) = set(PreferenceKeys.downloadThumbnails, enabled)
     suspend fun setDownloadDescriptions(enabled: Boolean) = set(PreferenceKeys.downloadDescriptions, enabled)
     suspend fun setPlaylistItemLimit(limit: PlaylistItemLimit) = set(PreferenceKeys.playlistItemLimit, limit.storageKey)
+    suspend fun setNumberPlaylistItems(enabled: Boolean) = set(PreferenceKeys.numberPlaylistItems, enabled)
+    suspend fun setUsePlaylistSubfolder(enabled: Boolean) = set(PreferenceKeys.usePlaylistSubfolder, enabled)
 
     /** Sets the default subfolder ([clean] is already sanitized) and remembers it as a custom one. */
     suspend fun setDefaultSubfolder(clean: String) {
