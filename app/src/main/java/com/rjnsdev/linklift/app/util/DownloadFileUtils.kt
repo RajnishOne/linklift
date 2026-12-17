@@ -2,6 +2,8 @@ package com.rjnsdev.linklift.app.util
 
 import com.rjnsdev.linklift.engine.download.*
 
+import com.rjnsdev.linklift.engine.model.*
+
 import com.rjnsdev.linklift.engine.util.*
 
 import com.rjnsdev.linklift.app.*
@@ -264,5 +266,169 @@ internal fun buildEffectiveBatchSubfolder(
     val fittedSegment = playlistSegment.take(maxSegmentLen).trimEnd('.', '_', ' ')
     if (fittedSegment.isBlank()) return cleanBase
     return "$cleanBase/$fittedSegment"
+}
+
+/** Single bitrate (kbps) used for every comparison; 0 when the source reports none. */
+private fun audioBitrateKbps(f: MediaFormat): Int = (f.abr ?: f.tbr ?: 0).coerceAtLeast(0)
+
+/**
+ * Picks the audio-only source stream for [audioPref] / [audioQuality].
+ *
+ * MP3 is never a source format on the supported sites: it is produced by re-encoding, so for
+ * [AudioFormatPreference.Mp3] every stream is a candidate and the choice only decides which source
+ * gets re-encoded (best: highest bitrate; High/Medium: the lowest stream that still reaches the
+ * target, so we do not encode above what the source holds; smallest: lowest bitrate).
+ */
+internal fun chooseAudioFormatForQuality(
+    audioFormats: List<MediaFormat>,
+    audioPref: AudioFormatPreference = AudioFormatPreference.Any,
+    audioQuality: AudioQualityPreset = AudioQualityPreset.BestQuality,
+): MediaFormat? {
+    if (audioFormats.isEmpty()) return null
+    fun matchesAudioPref(format: MediaFormat): Boolean = when (audioPref) {
+        AudioFormatPreference.Any, AudioFormatPreference.Mp3 -> true
+        AudioFormatPreference.M4a -> format.ext.equals("m4a", ignoreCase = true)
+        AudioFormatPreference.Opus -> format.ext.equals("webm", ignoreCase = true) || format.ext.equals("opus", ignoreCase = true)
+    }
+
+    val pool = audioFormats.filter(::matchesAudioPref).ifEmpty { audioFormats }
+    val isMp3 = audioPref == AudioFormatPreference.Mp3
+
+    return when (audioQuality) {
+        AudioQualityPreset.BestQuality -> pool.maxByOrNull { audioBitrateKbps(it) }
+        AudioQualityPreset.SmallestFile -> {
+            // Sizes are only comparable when every candidate reports one; otherwise fall back to
+            // bitrate so a stream with a known size is not preferred over one with an unknown size.
+            if (pool.all { (it.fileSizeBytes ?: 0L) > 0L }) {
+                pool.minByOrNull { it.fileSizeBytes ?: Long.MAX_VALUE }
+            } else {
+                pool.minByOrNull { audioBitrateKbps(it).takeIf { b -> b > 0 } ?: Int.MAX_VALUE }
+            }
+        }
+        AudioQualityPreset.High, AudioQualityPreset.Medium -> {
+            val target = audioQuality.targetBitrateKbps ?: 192
+            val withBitrate = pool.filter { audioBitrateKbps(it) > 0 }
+            if (isMp3) {
+                val adequate = withBitrate.filter { audioBitrateKbps(it) >= target }
+                adequate.minByOrNull { audioBitrateKbps(it) }
+                    ?: withBitrate.maxByOrNull { audioBitrateKbps(it) }
+            } else {
+                val atOrBelow = withBitrate.filter { audioBitrateKbps(it) <= target }
+                if (atOrBelow.isNotEmpty()) {
+                    atOrBelow.maxByOrNull { audioBitrateKbps(it) }
+                } else {
+                    withBitrate.minByOrNull { audioBitrateKbps(it) }
+                }
+            }
+        }
+    } ?: pool.first()
+}
+
+/**
+ * Audio-only pick shared by every flow (batch, preview filter, retry). The quality preset can only
+ * steer the choice when the source offers audio-only streams. Otherwise (muxed/progressive only)
+ * [fallback] decides; the preset then still applies to the MP3 bitrate at conversion time.
+ */
+internal fun chooseAudioOnlyFormat(
+    formats: List<MediaFormat>,
+    audioPref: AudioFormatPreference,
+    audioQuality: AudioQualityPreset,
+    fallback: () -> MediaFormat?,
+): MediaFormat? {
+    val audioOnly = formats.filter { it.isAudioOnly }
+    return if (audioOnly.isNotEmpty()) chooseAudioFormatForQuality(audioOnly, audioPref, audioQuality) else fallback()
+}
+
+internal fun selectBatchFormat(
+    formats: List<MediaFormat>,
+    preset: QualityPreset,
+    videoPref: VideoFormatPreference,
+    audioPref: AudioFormatPreference,
+    preferAudioOnly: Boolean,
+): MediaFormat? {
+    if (!preferAudioOnly) {
+        return chooseFormatForPreset(
+            formats = formats,
+            preset = preset,
+            videoPref = videoPref,
+            audioPref = audioPref,
+            preferAudioOnly = false,
+        )
+    }
+
+    val directAudio = formats.filter { it.isAudioOnly }
+    if (directAudio.isNotEmpty()) {
+        return chooseAudioFormat(directAudio, audioPref)
+    }
+
+    val pairedAudio = formats.mapNotNull { it.mergeAudio }.distinctBy { it.formatId }
+    if (pairedAudio.isNotEmpty()) {
+        return chooseAudioFormat(pairedAudio, audioPref)
+    }
+
+    // Last resort: a muxed (non video-only) format whose audio track gets extracted.
+    // Video-only formats have no audio to extract, so return null when nothing else exists.
+    val candidates = formats.filter { !it.isVideoOnly && !it.isAudioOnly }
+    if (candidates.isEmpty()) return null
+    // Compare one unit across all candidates: real size when every candidate reports it,
+    // otherwise bitrate, then height.
+    return if (candidates.all { it.fileSizeBytes != null }) {
+        candidates.minByOrNull { it.fileSizeBytes!! }
+    } else {
+        candidates.minWithOrNull(
+            compareBy<MediaFormat> { it.tbr ?: Int.MAX_VALUE }
+                .thenBy { it.height ?: Int.MAX_VALUE },
+        )
+    }
+}
+
+/**
+ * Whether a batch item must go through MergeDownloadService. In audio-only mode this is only
+ * required when audio has to be extracted from a video container or the container renamed;
+ * plain direct-audio formats keep the normal routing.
+ */
+internal fun shouldUseMergeServiceForBatch(
+    chosen: MediaFormat?,
+    sourceUrl: String,
+    audioPref: AudioFormatPreference,
+    preferAudioOnly: Boolean,
+): Boolean {
+    if (chosen == null) return false
+    if (preferAudioOnly) {
+        val needsExtraction = !chosen.isAudioOnly && chosen.mergeAudio == null
+        val needsContainerChange = chosen.isAudioOnly && chosen.ext.equals("mp4", ignoreCase = true)
+        if (needsExtraction || needsContainerChange) return true
+    }
+    return shouldDownloadWithMergeService(
+        format = chosen,
+        sourceUrl = sourceUrl,
+        audioPref = audioPref,
+    )
+}
+
+internal fun planBatchOutput(
+    format: MediaFormat?,
+    audioPref: AudioFormatPreference,
+    preferAudioOnly: Boolean,
+): PlannedOutput {
+    if (preferAudioOnly) {
+        if (format == null) {
+            val mp3 = audioPref == AudioFormatPreference.Mp3
+            return PlannedOutput(if (mp3) "mp3" else "m4a", if (mp3) "audio/mpeg" else "audio/mp4", mp3)
+        }
+        val mp3 = format.ext.equals("mp3", ignoreCase = true) || audioPref == AudioFormatPreference.Mp3
+        if (mp3) {
+            return PlannedOutput(ext = "mp3", mimeType = "audio/mpeg", isMp3 = true)
+        }
+        if (!format.isAudioOnly || format.ext.equals("mp4", ignoreCase = true)) {
+            return PlannedOutput(ext = "m4a", mimeType = "audio/mp4", isMp3 = false)
+        }
+        return planMergeOutput(format, audioPref)
+    }
+    return if (format != null) {
+        planMergeOutput(format, audioPref)
+    } else {
+        PlannedOutput("mp4", "video/mp4", false)
+    }
 }
 

@@ -421,6 +421,7 @@ class MergeDownloadService : Service() {
         downloadThumbnails: Boolean = false,
         videoDescription: String? = null,
         downloadDescriptions: Boolean = false,
+        mp3BitrateKbps: Int = 192,
     ) {
         processStartMerge(
             MergeDownloadRequest(
@@ -448,6 +449,7 @@ class MergeDownloadService : Service() {
                 downloadThumbnails = downloadThumbnails,
                 videoDescription = videoDescription,
                 downloadDescriptions = downloadDescriptions,
+                mp3BitrateKbps = mp3BitrateKbps,
             )
         )
     }
@@ -550,6 +552,7 @@ class MergeDownloadService : Service() {
         val videoTemp = File(tempDir, "${jobId}_video.${videoExt}")
         val audioTemp = File(tempDir, "${jobId}_audio.${audioExt}")
         val mp3Temp = File(tempDir, "${jobId}_converted.mp3")
+        val extractedAudioTemp = File(tempDir, "${jobId}_extracted.m4a")
         val srtTemp = File(tempDir, "${jobId}_subtitles.srt")
         val thumbTemp = File(tempDir, "${jobId}_thumb.tmp")
         val descTemp = File(tempDir, "${jobId}_desc.txt")
@@ -624,6 +627,8 @@ class MergeDownloadService : Service() {
                 (outputFileName.endsWith(".mp3", ignoreCase = true) || mimeType.equals("audio/mpeg", ignoreCase = true) || mimeType.equals("audio/mp3", ignoreCase = true)) &&
                 !audioExt.equals("mp3", ignoreCase = true)
 
+            val isAudioExtraction = !hasVideo && hasAudio && request.extractAudioOnly && !isMp3Conversion
+
             val finalSourceFile = if (hasVideo && hasAudio) {
                 null // muxed straight into Downloads below (#53)
             } else if (hasVideo) {
@@ -636,10 +641,19 @@ class MergeDownloadService : Service() {
                     outputFile = mp3Temp,
                     title = title,
                     artist = null,
-                    bitrateKbps = 192,
+                    bitrateKbps = request.mp3BitrateKbps,
                     isCancelled = { currentJob?.isActive != true },
                 )
                 mp3Temp
+            } else if (isAudioExtraction) {
+                updateState(jobId) { it.copy(state = MergeJobState.ConvertingAudio) }
+                val currentJob = kotlinx.coroutines.currentCoroutineContext()[Job]
+                extractAudioTrackToM4a(
+                    inputFile = audioTemp,
+                    outputFile = extractedAudioTemp,
+                    isCancelled = { currentJob?.isActive != true },
+                )
+                extractedAudioTemp
             } else {
                 audioTemp
             }
@@ -763,9 +777,86 @@ class MergeDownloadService : Service() {
             runCatching { if (videoTemp.exists()) videoTemp.delete() }
             runCatching { if (audioTemp.exists()) audioTemp.delete() }
             runCatching { if (mp3Temp.exists()) mp3Temp.delete() }
+            runCatching { if (extractedAudioTemp.exists()) extractedAudioTemp.delete() }
             runCatching { if (srtTemp.exists()) srtTemp.delete() }
             runCatching { if (thumbTemp.exists()) thumbTemp.delete() }
             runCatching { if (descTemp.exists()) descTemp.delete() }
+        }
+    }
+
+    private fun extractAudioTrackToM4a(
+        inputFile: File,
+        outputFile: File,
+        isCancelled: () -> Boolean,
+    ) {
+        if (outputFile.exists()) outputFile.delete()
+        val extractor = android.media.MediaExtractor().apply {
+            setDataSource(inputFile.absolutePath)
+        }
+        val muxer = android.media.MediaMuxer(
+            outputFile.absolutePath,
+            android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4,
+        )
+        var success = false
+        try {
+            var audioTrackIndex = -1
+            var trackFormat: android.media.MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val fmt = extractor.getTrackFormat(i)
+                val mime = fmt.getString(android.media.MediaFormat.KEY_MIME).orEmpty()
+                if (mime.startsWith("audio/", ignoreCase = true)) {
+                    audioTrackIndex = i
+                    trackFormat = fmt
+                    break
+                }
+            }
+            if (audioTrackIndex < 0 || trackFormat == null) {
+                throw IllegalStateException("No audio track found in downloaded stream")
+            }
+
+            val trackMime = trackFormat.getString(android.media.MediaFormat.KEY_MIME).orEmpty()
+            // MPEG-4 muxer only accepts AAC here; webm vorbis/opus would throw or yield broken files.
+            if (!trackMime.equals("audio/mp4a-latm", ignoreCase = true)) {
+                throw IllegalStateException("Audio codec $trackMime cannot be saved as M4A")
+            }
+
+            extractor.selectTrack(audioTrackIndex)
+            val outTrackIndex = muxer.addTrack(trackFormat)
+            muxer.start()
+
+            val buffer = java.nio.ByteBuffer.allocateDirect(512 * 1024)
+            val info = android.media.MediaCodec.BufferInfo()
+            var lastPts = -1L
+            var samplesWritten = 0
+            while (true) {
+                if (isCancelled()) throw kotlinx.coroutines.CancellationException("Audio extraction cancelled")
+                buffer.clear()
+                val size = extractor.readSampleData(buffer, 0)
+                if (size < 0) break
+                val rawPts = extractor.sampleTime.coerceAtLeast(0L)
+                val pts = if (rawPts <= lastPts) lastPts + 1L else rawPts
+                lastPts = pts
+                info.offset = 0
+                info.size = size
+                info.presentationTimeUs = pts
+                info.flags = if (extractor.sampleFlags and android.media.MediaExtractor.SAMPLE_FLAG_SYNC != 0) {
+                    android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME
+                } else 0
+                buffer.position(0)
+                buffer.limit(size)
+                muxer.writeSampleData(outTrackIndex, buffer, info)
+                samplesWritten++
+                extractor.advance()
+            }
+            if (samplesWritten == 0) {
+                throw IllegalStateException("Downloaded stream contains no audio samples")
+            }
+            muxer.stop()
+            success = true
+        } finally {
+            runCatching { extractor.release() }
+            runCatching { muxer.release() }
+            if (!success && outputFile.exists()) outputFile.delete()
         }
     }
 

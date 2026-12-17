@@ -3,6 +3,7 @@ package com.rjnsdev.linklift.app
 import com.rjnsdev.linklift.engine.model.*
 
 import android.os.Parcelable
+import androidx.annotation.StringRes
 import kotlinx.parcelize.Parcelize
 import java.util.Locale
 
@@ -43,12 +44,57 @@ enum class PlaylistItemLimit(
     }
 }
 
+enum class AudioQualityPreset(
+    val storageKey: String,
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val descriptionRes: Int,
+    val targetBitrateKbps: Int? = null,
+    val mp3BitrateKbps: Int = 192,
+) {
+    // BestQuality stays at 192 kbps for MP3: it is the default preset, and MP3 conversion used a
+    // fixed 192 kbps before presets existed, so existing users keep the same output.
+    BestQuality(
+        storageKey = "best_quality",
+        labelRes = R.string.audio_quality_best_label,
+        descriptionRes = R.string.audio_quality_best_desc,
+        targetBitrateKbps = null,
+        mp3BitrateKbps = 192,
+    ),
+    High(
+        storageKey = "192k",
+        labelRes = R.string.audio_quality_high_label,
+        descriptionRes = R.string.audio_quality_high_desc,
+        targetBitrateKbps = 192,
+        mp3BitrateKbps = 192,
+    ),
+    Medium(
+        storageKey = "128k",
+        labelRes = R.string.audio_quality_medium_label,
+        descriptionRes = R.string.audio_quality_medium_desc,
+        targetBitrateKbps = 128,
+        mp3BitrateKbps = 128,
+    ),
+    SmallestFile(
+        storageKey = "smallest_file",
+        labelRes = R.string.audio_quality_smallest_label,
+        descriptionRes = R.string.audio_quality_smallest_desc,
+        targetBitrateKbps = null,
+        mp3BitrateKbps = 96,
+    );
+
+    companion object {
+        fun fromStorageKey(key: String?): AudioQualityPreset =
+            entries.firstOrNull { it.storageKey == key } ?: BestQuality
+    }
+}
+
 data class UserPreferences(
     val wifiOnly: Boolean = false,
     val completionNotifications: Boolean = true,
     val preferredQuality: QualityPreset = QualityPreset.BestQuality,
     val preferredVideoFormat: VideoFormatPreference = VideoFormatPreference.Any,
     val preferredAudioFormat: AudioFormatPreference = AudioFormatPreference.Any,
+    val preferredAudioQuality: AudioQualityPreset = AudioQualityPreset.BestQuality,
     val enableOnlineVideoPreview: Boolean = true,
     val downloadLocation: String = "Download/LinkLift",
     val downloadSubfolder: String = "",
@@ -93,6 +139,8 @@ data class MergeDownloadRequest(
     val downloadThumbnails: Boolean = false,
     val videoDescription: String? = null,
     val downloadDescriptions: Boolean = false,
+    val mp3BitrateKbps: Int = 192,
+    val extractAudioOnly: Boolean = false,
 ) : Parcelable
 
 sealed interface DownloadId : Parcelable {
@@ -190,7 +238,10 @@ data class LinkLiftUiState(
     val batchNumberItems: Boolean = false,
     val batchUsePlaylistSubfolder: Boolean = true,
     val batchQualityPreset: QualityPreset? = null,
+    val batchAudioFormat: AudioFormatPreference? = null,
+    val batchAudioQuality: AudioQualityPreset? = null,
     val showBatchQualityDialog: Boolean = false,
+    val showBatchAudioDialog: Boolean = false,
     val pendingBatchDownloadAfterQuality: Boolean = false,
     val batchProgress: BatchProgress? = null,
     val settings: UserPreferences = UserPreferences(),

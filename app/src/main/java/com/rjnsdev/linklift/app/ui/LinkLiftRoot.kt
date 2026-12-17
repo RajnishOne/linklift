@@ -212,6 +212,9 @@ internal fun LinkLiftRoot(
                                 }
                             },
                             onDismissQualityDialog = viewModel::dismissBatchQualityDialog,
+                            onOpenAudioDialog = viewModel::openBatchAudioDialog,
+                            onSelectAudioOptions = viewModel::setBatchAudioOptions,
+                            onDismissAudioDialog = viewModel::dismissBatchAudioDialog,
                             onCancel = {
                                 if (uiState.batchProgress?.isActive == true) {
                                     viewModel.cancelBatchProcessing()
