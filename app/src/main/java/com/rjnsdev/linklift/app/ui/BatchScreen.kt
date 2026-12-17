@@ -123,7 +123,7 @@ internal fun BatchScreen(
     }
 
     val effectiveSubfolder = buildEffectiveBatchSubfolder(
-        baseSubfolder = uiState.targetSubfolder,
+        baseSubfolder = uiState.targetSubfolder.takeIf { it.isNotBlank() } ?: uiState.settings.downloadSubfolder,
         playlistTitle = batch.title.ifBlank { batch.uploader },
         usePlaylistSubfolder = uiState.batchUsePlaylistSubfolder && batch.source == BatchSource.Playlist,
     )
@@ -409,14 +409,14 @@ internal fun BatchScreen(
                             onClick = { if (!isProcessing) showFolderDialog = true },
                         )
 
-                        BatchOptionToggleRow(
-                            label = stringResource(R.string.batch_number_items),
-                            checked = uiState.batchNumberItems,
-                            enabled = !isProcessing,
-                            onCheckedChange = onNumberItemsToggled,
-                        )
-
                         if (batch.source == BatchSource.Playlist) {
+                            BatchOptionToggleRow(
+                                label = stringResource(R.string.batch_number_items),
+                                checked = uiState.batchNumberItems,
+                                enabled = !isProcessing,
+                                onCheckedChange = onNumberItemsToggled,
+                            )
+
                             BatchOptionToggleRow(
                                 label = stringResource(R.string.batch_use_playlist_subfolder),
                                 checked = uiState.batchUsePlaylistSubfolder,

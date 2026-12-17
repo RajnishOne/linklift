@@ -457,7 +457,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                         pendingBatchDownloadAfterQuality = false,
                         preview = null,
                         analysisLatencyMs = latency,
-                        targetSubfolder = it.settings.downloadSubfolder,
+                        targetSubfolder = initialBatchSubfolder(batch, it.settings),
                     )
                 }
             } catch (cancellation: CancellationException) {
@@ -496,9 +496,22 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                 preview = null,
                 analysisStartedAt = null,
                 analysisLatencyMs = null,
-                targetSubfolder = it.settings.downloadSubfolder,
+                targetSubfolder = initialBatchSubfolder(batch, it.settings),
             )
         }
+    }
+
+    /**
+     * Playlists with the nested-playlist-folder option use the configured base folder (the playlist
+     * folder is appended at download time). Other batches (bulk paste, playlists with the option off)
+     * keep the older behaviour of a folder named after the batch title/uploader.
+     */
+    private fun initialBatchSubfolder(batch: LinkBatch, settings: UserPreferences): String {
+        if (batch.source == BatchSource.Playlist && settings.usePlaylistSubfolder) {
+            return settings.downloadSubfolder
+        }
+        return MergeDownloadService.sanitizeSubfolder(batch.title.ifBlank { batch.uploader })
+            .takeIf { it.isNotBlank() } ?: settings.downloadSubfolder
     }
 
     private fun defaultBatchSelection(batch: LinkBatch): Set<Int> {
@@ -757,7 +770,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val request = MergeDownloadRequest(
             jobId = jobId,
             sourceUrl = sourceUrl,
-            title = item.title,
+            title = fileItem.title,
             description = formatLabel,
             outputFileName = effectiveOutputFileName,
             mimeType = outputMime,
@@ -984,7 +997,20 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setBatchUsePlaylistSubfolder(enabled: Boolean) {
-        _uiState.update { it.copy(batchUsePlaylistSubfolder = enabled) }
+        _uiState.update { current ->
+            val batch = current.batch
+            if (batch == null) return@update current.copy(batchUsePlaylistSubfolder = enabled)
+            // Re-derive the suggested folder only if the user has not picked a custom one.
+            val previousDefault = initialBatchSubfolder(
+                batch,
+                current.settings.copy(usePlaylistSubfolder = current.batchUsePlaylistSubfolder),
+            )
+            val newDefault = initialBatchSubfolder(batch, current.settings.copy(usePlaylistSubfolder = enabled))
+            current.copy(
+                batchUsePlaylistSubfolder = enabled,
+                targetSubfolder = if (current.targetSubfolder == previousDefault) newDefault else current.targetSubfolder,
+            )
+        }
     }
 
     fun setBatchQualityPreset(preset: QualityPreset) {
@@ -1115,9 +1141,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        val baseBatchFolder = state.targetSubfolder
+        val baseBatchFolder = state.targetSubfolder.takeIf { it.isNotBlank() } ?: state.settings.downloadSubfolder
         val usePlaylistSubfolder = state.batchUsePlaylistSubfolder && batch.source == BatchSource.Playlist
-        val numberItems = state.batchNumberItems
+        val numberItems = state.batchNumberItems && batch.source == BatchSource.Playlist
         val batchFolder = buildEffectiveBatchSubfolder(
             baseSubfolder = baseBatchFolder,
             playlistTitle = batch.title.ifBlank { batch.uploader },

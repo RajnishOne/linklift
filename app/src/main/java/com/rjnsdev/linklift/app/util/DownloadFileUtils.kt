@@ -215,12 +215,16 @@ internal fun findExistingBatchEntryFile(
     return null
 }
 
+private const val MAX_SUBFOLDER_LENGTH = 80
+
 internal fun formatPlaylistEntryNumberPrefix(
     zeroBasedIndex: Int,
     totalEntries: Int,
 ): String {
     val safeIndex = zeroBasedIndex.coerceAtLeast(0)
-    val digits = maxOf(2, totalEntries.coerceAtLeast(1).toString().length)
+    // Fixed minimum width of 3 so the prefix does not change when the playlist item limit changes
+    // (that would break Skip/Rename matching of already-downloaded files). Grows only above 999.
+    val digits = maxOf(3, totalEntries.coerceAtLeast(1).toString().length)
     return (safeIndex + 1).toString().padStart(digits, '0')
 }
 
@@ -254,9 +258,11 @@ internal fun buildEffectiveBatchSubfolder(
     if (playlistSegment.isBlank()) return cleanBase
     if (cleanBase.isBlank()) return playlistSegment
 
-    val maxSegmentLen = (80 - cleanBase.length - 1).coerceAtLeast(16)
+    // Whole path (base + "/" + segment) must stay within the 80 char sanitizeSubfolder limit.
+    val maxSegmentLen = MAX_SUBFOLDER_LENGTH - cleanBase.length - 1
+    if (maxSegmentLen < 1) return cleanBase
     val fittedSegment = playlistSegment.take(maxSegmentLen).trimEnd('.', '_', ' ')
     if (fittedSegment.isBlank()) return cleanBase
-    return MergeDownloadService.sanitizeSubfolder("$cleanBase/$fittedSegment")
+    return "$cleanBase/$fittedSegment"
 }
 
