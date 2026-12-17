@@ -1,0 +1,4 @@
+- New: number playlist files in order (001, 002…) and save into a playlist-named folder
+- New: audio quality setting and a batch audio format and quality dialog
+- New: playlist size estimate with an early low-storage warning
+- Fixed audio-only playlists saving MP4 videos
