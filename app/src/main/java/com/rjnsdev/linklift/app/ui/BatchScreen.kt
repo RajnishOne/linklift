@@ -328,7 +328,7 @@ internal fun BatchScreen(
 
                             // Audio option
                             val audioFormatLabel = (uiState.batchAudioFormat ?: uiState.settings.preferredAudioFormat).label
-                            val audioQualityLabel = (uiState.batchAudioQuality ?: uiState.settings.preferredAudioQuality).label
+                            val audioQualityLabel = stringResource((uiState.batchAudioQuality ?: uiState.settings.preferredAudioQuality).labelRes)
                             Surface(
                                 onClick = {
                                     if (!isProcessing) {

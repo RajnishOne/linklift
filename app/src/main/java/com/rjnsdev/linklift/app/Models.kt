@@ -3,6 +3,7 @@ package com.rjnsdev.linklift.app
 import com.rjnsdev.linklift.engine.model.*
 
 import android.os.Parcelable
+import androidx.annotation.StringRes
 import kotlinx.parcelize.Parcelize
 import java.util.Locale
 
@@ -45,36 +46,38 @@ enum class PlaylistItemLimit(
 
 enum class AudioQualityPreset(
     val storageKey: String,
-    val label: String,
-    val description: String,
+    @param:StringRes val labelRes: Int,
+    @param:StringRes val descriptionRes: Int,
     val targetBitrateKbps: Int? = null,
     val mp3BitrateKbps: Int = 192,
 ) {
+    // BestQuality stays at 192 kbps for MP3: it is the default preset, and MP3 conversion used a
+    // fixed 192 kbps before presets existed, so existing users keep the same output.
     BestQuality(
         storageKey = "best_quality",
-        label = "Best quality",
-        description = "Always pick the highest-bitrate audio stream available.",
+        labelRes = R.string.audio_quality_best_label,
+        descriptionRes = R.string.audio_quality_best_desc,
         targetBitrateKbps = null,
-        mp3BitrateKbps = 256,
+        mp3BitrateKbps = 192,
     ),
     High(
         storageKey = "192k",
-        label = "High (192 kbps)",
-        description = "Target ~192 kbps for rich audio quality.",
+        labelRes = R.string.audio_quality_high_label,
+        descriptionRes = R.string.audio_quality_high_desc,
         targetBitrateKbps = 192,
         mp3BitrateKbps = 192,
     ),
     Medium(
         storageKey = "128k",
-        label = "Medium (128 kbps)",
-        description = "Target ~128 kbps for balanced quality and size.",
+        labelRes = R.string.audio_quality_medium_label,
+        descriptionRes = R.string.audio_quality_medium_desc,
         targetBitrateKbps = 128,
         mp3BitrateKbps = 128,
     ),
     SmallestFile(
         storageKey = "smallest_file",
-        label = "Smallest file",
-        description = "Optimize for minimal storage and lowest audio bitrate.",
+        labelRes = R.string.audio_quality_smallest_label,
+        descriptionRes = R.string.audio_quality_smallest_desc,
         targetBitrateKbps = null,
         mp3BitrateKbps = 96,
     );

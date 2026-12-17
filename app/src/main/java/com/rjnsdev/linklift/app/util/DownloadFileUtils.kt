@@ -217,6 +217,17 @@ internal fun findExistingBatchEntryFile(
     return null
 }
 
+/** Single bitrate (kbps) used for every comparison; 0 when the source reports none. */
+private fun audioBitrateKbps(f: MediaFormat): Int = (f.abr ?: f.tbr ?: 0).coerceAtLeast(0)
+
+/**
+ * Picks the audio-only source stream for [audioPref] / [audioQuality].
+ *
+ * MP3 is never a source format on the supported sites: it is produced by re-encoding, so for
+ * [AudioFormatPreference.Mp3] every stream is a candidate and the choice only decides which source
+ * gets re-encoded (best: highest bitrate; High/Medium: the lowest stream that still reaches the
+ * target, so we do not encode above what the source holds; smallest: lowest bitrate).
+ */
 internal fun chooseAudioFormatForQuality(
     audioFormats: List<MediaFormat>,
     audioPref: AudioFormatPreference = AudioFormatPreference.Any,
@@ -224,43 +235,55 @@ internal fun chooseAudioFormatForQuality(
 ): MediaFormat? {
     if (audioFormats.isEmpty()) return null
     fun matchesAudioPref(format: MediaFormat): Boolean = when (audioPref) {
-        AudioFormatPreference.Any -> true
+        AudioFormatPreference.Any, AudioFormatPreference.Mp3 -> true
         AudioFormatPreference.M4a -> format.ext.equals("m4a", ignoreCase = true)
         AudioFormatPreference.Opus -> format.ext.equals("webm", ignoreCase = true) || format.ext.equals("opus", ignoreCase = true)
-        AudioFormatPreference.Mp3 -> format.ext.equals("mp3", ignoreCase = true)
     }
 
-    val matching = audioFormats.filter(::matchesAudioPref)
-    val pool = when {
-        matching.isNotEmpty() -> matching
-        audioPref == AudioFormatPreference.Mp3 -> audioFormats.filter { it.ext.equals("m4a", ignoreCase = true) }.ifEmpty { audioFormats }
-        else -> audioFormats
-    }
-
-    fun bitrate(f: MediaFormat): Int = f.abr ?: f.tbr ?: 0
+    val pool = audioFormats.filter(::matchesAudioPref).ifEmpty { audioFormats }
+    val isMp3 = audioPref == AudioFormatPreference.Mp3
 
     return when (audioQuality) {
-        AudioQualityPreset.BestQuality -> {
-            pool.maxByOrNull { (it.abr ?: 0) * 1000L + (it.tbr ?: 0) }
-        }
+        AudioQualityPreset.BestQuality -> pool.maxByOrNull { audioBitrateKbps(it) }
         AudioQualityPreset.SmallestFile -> {
-            val withSize = pool.filter { (it.fileSizeBytes ?: 0L) > 0L }
-            if (withSize.isNotEmpty()) {
-                withSize.minByOrNull { it.fileSizeBytes ?: Long.MAX_VALUE }
+            // Sizes are only comparable when every candidate reports one; otherwise fall back to
+            // bitrate so a stream with a known size is not preferred over one with an unknown size.
+            if (pool.all { (it.fileSizeBytes ?: 0L) > 0L }) {
+                pool.minByOrNull { it.fileSizeBytes ?: Long.MAX_VALUE }
             } else {
-                pool.minByOrNull { bitrate(it).takeIf { b -> b > 0 } ?: Int.MAX_VALUE }
+                pool.minByOrNull { audioBitrateKbps(it).takeIf { b -> b > 0 } ?: Int.MAX_VALUE }
             }
         }
         AudioQualityPreset.High, AudioQualityPreset.Medium -> {
             val target = audioQuality.targetBitrateKbps ?: 192
-            val withBitrate = pool.filter { bitrate(it) > 0 }
-            val atOrBelow = withBitrate.filter { bitrate(it) <= target }
-            if (atOrBelow.isNotEmpty()) {
-                atOrBelow.maxByOrNull { bitrate(it) }
+            val withBitrate = pool.filter { audioBitrateKbps(it) > 0 }
+            if (isMp3) {
+                val adequate = withBitrate.filter { audioBitrateKbps(it) >= target }
+                adequate.minByOrNull { audioBitrateKbps(it) }
+                    ?: withBitrate.maxByOrNull { audioBitrateKbps(it) }
             } else {
-                withBitrate.minByOrNull { bitrate(it) } ?: pool.firstOrNull()
+                val atOrBelow = withBitrate.filter { audioBitrateKbps(it) <= target }
+                if (atOrBelow.isNotEmpty()) {
+                    atOrBelow.maxByOrNull { audioBitrateKbps(it) }
+                } else {
+                    withBitrate.minByOrNull { audioBitrateKbps(it) }
+                }
             }
         }
     } ?: pool.first()
 }
 
+/**
+ * Audio-only pick shared by every flow (batch, preview filter, retry). The quality preset can only
+ * steer the choice when the source offers audio-only streams. Otherwise (muxed/progressive only)
+ * [fallback] decides; the preset then still applies to the MP3 bitrate at conversion time.
+ */
+internal fun chooseAudioOnlyFormat(
+    formats: List<MediaFormat>,
+    audioPref: AudioFormatPreference,
+    audioQuality: AudioQualityPreset,
+    fallback: () -> MediaFormat?,
+): MediaFormat? {
+    val audioOnly = formats.filter { it.isAudioOnly }
+    return if (audioOnly.isNotEmpty()) chooseAudioFormatForQuality(audioOnly, audioPref, audioQuality) else fallback()
+}

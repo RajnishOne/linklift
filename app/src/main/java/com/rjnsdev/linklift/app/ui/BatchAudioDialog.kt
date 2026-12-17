@@ -34,7 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.rjnsdev.linklift.app.R
 import com.rjnsdev.linklift.app.AudioQualityPreset
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftCard
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftSurface
@@ -58,13 +61,13 @@ internal fun BatchAudioDialog(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Audio Format & Quality",
+                    text = stringResource(R.string.batch_audio_dialog_title),
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Choose target audio format and bitrate for this playlist/batch.",
+                    text = stringResource(R.string.batch_audio_dialog_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = LinkLiftTextSecondary,
                 )
@@ -79,7 +82,7 @@ internal fun BatchAudioDialog(
             ) {
                 item {
                     Text(
-                        text = "Format",
+                        text = stringResource(R.string.batch_audio_dialog_format),
                         style = MaterialTheme.typography.labelMedium,
                         color = LinkLiftTextSecondary,
                     )
@@ -114,9 +117,18 @@ internal fun BatchAudioDialog(
                         }
                     }
                 }
+                if (activeFormat == AudioFormatPreference.Mp3) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.batch_audio_dialog_mp3_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LinkLiftTextSecondary,
+                        )
+                    }
+                }
                 item {
                     Text(
-                        text = "Quality",
+                        text = stringResource(R.string.batch_audio_dialog_quality),
                         style = MaterialTheme.typography.labelMedium,
                         color = LinkLiftTextSecondary,
                     )
@@ -140,24 +152,19 @@ internal fun BatchAudioDialog(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Icon(
-                                imageVector = when (preset) {
-                                    AudioQualityPreset.BestQuality -> Icons.Rounded.Bolt
-                                    AudioQualityPreset.High -> Icons.Rounded.GraphicEq
-                                    AudioQualityPreset.Medium -> Icons.Rounded.Audiotrack
-                                    AudioQualityPreset.SmallestFile -> Icons.Rounded.Speed
-                                },
+                                imageVector = preset.icon(),
                                 contentDescription = null,
                                 tint = Color.White,
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = preset.label,
+                                    text = stringResource(preset.labelRes),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = Color.White,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 )
                                 Text(
-                                    text = preset.description,
+                                    text = stringResource(preset.descriptionRes),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = LinkLiftTextSecondary,
                                 )
@@ -176,16 +183,24 @@ internal fun BatchAudioDialog(
                 ),
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text("Apply")
+                Text(stringResource(R.string.action_apply))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismissRequest) {
                 Text(
-                    text = "Cancel",
+                    text = stringResource(R.string.action_cancel),
                     color = Color.White.copy(alpha = 0.7f),
                 )
             }
         },
     )
+}
+
+/** Shared by the settings screen and the batch audio dialog so both show the same icon per preset. */
+internal fun AudioQualityPreset.icon(): ImageVector = when (this) {
+    AudioQualityPreset.BestQuality -> Icons.Rounded.Bolt
+    AudioQualityPreset.High -> Icons.Rounded.GraphicEq
+    AudioQualityPreset.Medium -> Icons.Rounded.Audiotrack
+    AudioQualityPreset.SmallestFile -> Icons.Rounded.Speed
 }

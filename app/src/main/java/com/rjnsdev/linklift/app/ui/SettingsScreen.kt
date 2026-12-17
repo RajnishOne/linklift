@@ -390,25 +390,20 @@ internal fun SettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     Icon(
-                                        imageVector = when (quality) {
-                                            AudioQualityPreset.BestQuality -> Icons.Rounded.Bolt
-                                            AudioQualityPreset.High -> Icons.Rounded.GraphicEq
-                                            AudioQualityPreset.Medium -> Icons.Rounded.PlayCircleOutline
-                                            AudioQualityPreset.SmallestFile -> Icons.Rounded.Speed
-                                        },
+                                        imageVector = quality.icon(),
                                         contentDescription = null,
                                         tint = if (isSelected) Color.White else LinkLiftTextSecondary,
                                         modifier = Modifier.size(20.dp),
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = quality.label,
+                                            text = stringResource(quality.labelRes),
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                             color = if (isSelected) Color.White else LinkLiftTextSecondary,
                                         )
                                         Text(
-                                            text = quality.description,
+                                            text = stringResource(quality.descriptionRes),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = LinkLiftTextMuted,
                                         )

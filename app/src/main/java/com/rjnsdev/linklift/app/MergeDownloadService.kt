@@ -421,6 +421,7 @@ class MergeDownloadService : Service() {
         downloadThumbnails: Boolean = false,
         videoDescription: String? = null,
         downloadDescriptions: Boolean = false,
+        mp3BitrateKbps: Int = 192,
     ) {
         processStartMerge(
             MergeDownloadRequest(
@@ -448,6 +449,7 @@ class MergeDownloadService : Service() {
                 downloadThumbnails = downloadThumbnails,
                 videoDescription = videoDescription,
                 downloadDescriptions = downloadDescriptions,
+                mp3BitrateKbps = mp3BitrateKbps,
             )
         )
     }
