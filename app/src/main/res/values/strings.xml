@@ -147,6 +147,7 @@
     <string name="batch_ask_every_time">Ask every time (tap to set)</string>
     <string name="batch_video">Video</string>
     <string name="batch_change_quality">Change quality</string>
+    <string name="batch_change_audio_options">Change audio format and quality</string>
     <string name="batch_audio_only">Audio only</string>
     <string name="batch_queuing">Queuing downloads…</string>
     <string name="batch_select_items_to_download">Select items to download</string>
@@ -162,6 +163,8 @@
     <string name="batch_lower_quality">Lower quality</string>
     <string name="batch_switch_to_audio">Switch to Audio</string>
     <string name="batch_download_anyway">Download anyway</string>
+    <string name="batch_number_items">Number files in order (01, 02…)</string>
+    <string name="batch_use_playlist_subfolder">Save in playlist folder</string>
     <plurals name="batch_download_selected">
         <item quantity="one">Download %1$d %2$s</item>
         <item quantity="other">Download %1$d %2$ss</item>
@@ -189,10 +192,31 @@
     <string name="settings_preferred_video_codec_desc">When multiple formats match your target resolution (e.g. 1080p MP4 vs 1080p WebM).</string>
     <string name="settings_preferred_audio_codec">Preferred audio codec &amp; container</string>
     <string name="settings_preferred_audio_codec_desc">Default stream format when saving audio-only tracks.</string>
+    <string name="settings_target_audio_quality">Target audio quality</string>
+    <string name="settings_target_audio_quality_desc">Default bitrate / file size preference for audio-only downloads and MP3 conversion.</string>
+    <string name="audio_quality_best_label">Best quality</string>
+    <string name="audio_quality_best_desc">Always pick the highest-bitrate audio stream available.</string>
+    <string name="audio_quality_high_label">High (192 kbps)</string>
+    <string name="audio_quality_high_desc">Target ~192 kbps for rich audio quality.</string>
+    <string name="audio_quality_medium_label">Medium (128 kbps)</string>
+    <string name="audio_quality_medium_desc">Target ~128 kbps for balanced quality and size.</string>
+    <string name="audio_quality_smallest_label">Smallest file</string>
+    <string name="audio_quality_smallest_desc">Optimize for minimal storage and lowest audio bitrate.</string>
+    <string name="batch_audio_dialog_title">Audio format &amp; quality</string>
+    <string name="batch_audio_dialog_subtitle">Choose target audio format and bitrate for this playlist/batch.</string>
+    <string name="batch_audio_dialog_format">Format</string>
+    <string name="batch_audio_dialog_quality">Quality</string>
+    <string name="batch_audio_dialog_mp3_note">MP3 is re-encoded from the source audio stream, so it takes longer and cannot improve on the original quality.</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_cancel">Cancel</string>
     <string name="settings_file_exists">When file already exists</string>
     <string name="settings_file_exists_desc">Action to take when a file with the same name already exists in storage.</string>
     <string name="settings_playlist_limit">Playlist item limit</string>
     <string name="settings_playlist_limit_desc">Maximum number of items to load when analyzing playlists or bulk links.</string>
+    <string name="settings_number_playlist_items">Number playlist files</string>
+    <string name="settings_number_playlist_items_desc">Prefix playlist filenames with 01, 02, … to preserve playlist order.</string>
+    <string name="settings_use_playlist_subfolder">Create playlist subfolder</string>
+    <string name="settings_use_playlist_subfolder_desc">Save playlist downloads inside a folder named after the playlist.</string>
     <string name="settings_youtube_auth">YouTube &amp; Cookies Authentication</string>
 
     <!-- Snackbar / toast messages from LinkLiftViewModel (#66) -->

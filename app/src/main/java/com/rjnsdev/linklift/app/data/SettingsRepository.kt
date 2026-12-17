@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import com.rjnsdev.linklift.app.AudioQualityPreset
 import com.rjnsdev.linklift.app.MergeDownloadService
 import com.rjnsdev.linklift.app.PlaylistItemLimit
 import com.rjnsdev.linklift.app.UserPreferences
@@ -33,6 +34,7 @@ class SettingsRepository(context: Context) {
                 preferredQuality = QualityPreset.fromStorageKey(prefs[PreferenceKeys.preferredQuality]),
                 preferredVideoFormat = VideoFormatPreference.fromStorageKey(prefs[PreferenceKeys.preferredVideoFormat]),
                 preferredAudioFormat = AudioFormatPreference.fromStorageKey(prefs[PreferenceKeys.preferredAudioFormat]),
+                preferredAudioQuality = AudioQualityPreset.fromStorageKey(prefs[PreferenceKeys.preferredAudioQuality]),
                 enableOnlineVideoPreview = prefs[PreferenceKeys.enableOnlineVideoPreview] ?: true,
                 downloadLocation = downloadLocationLabel(subfolder),
                 downloadSubfolder = subfolder,
@@ -44,6 +46,8 @@ class SettingsRepository(context: Context) {
                 downloadThumbnails = prefs[PreferenceKeys.downloadThumbnails] ?: false,
                 downloadDescriptions = prefs[PreferenceKeys.downloadDescriptions] ?: false,
                 playlistItemLimit = PlaylistItemLimit.fromStorageKey(prefs[PreferenceKeys.playlistItemLimit]),
+                numberPlaylistItems = prefs[PreferenceKeys.numberPlaylistItems] ?: false,
+                usePlaylistSubfolder = prefs[PreferenceKeys.usePlaylistSubfolder] ?: true,
             )
         }
         // The mapping reads the cookie file (CookieHelper); keep it off the main thread.
@@ -58,12 +62,15 @@ class SettingsRepository(context: Context) {
     suspend fun setPreferredQuality(preset: QualityPreset) = set(PreferenceKeys.preferredQuality, preset.storageKey)
     suspend fun setPreferredVideoFormat(format: VideoFormatPreference) = set(PreferenceKeys.preferredVideoFormat, format.storageKey)
     suspend fun setPreferredAudioFormat(format: AudioFormatPreference) = set(PreferenceKeys.preferredAudioFormat, format.storageKey)
+    suspend fun setPreferredAudioQuality(quality: AudioQualityPreset) = set(PreferenceKeys.preferredAudioQuality, quality.storageKey)
     suspend fun setOnlineVideoPreview(enabled: Boolean) = set(PreferenceKeys.enableOnlineVideoPreview, enabled)
     suspend fun setFileConflictBehavior(behavior: FileConflictBehavior) = set(PreferenceKeys.fileConflictBehavior, behavior.storageKey)
     suspend fun setDownloadSubtitles(enabled: Boolean) = set(PreferenceKeys.downloadSubtitles, enabled)
     suspend fun setDownloadThumbnails(enabled: Boolean) = set(PreferenceKeys.downloadThumbnails, enabled)
     suspend fun setDownloadDescriptions(enabled: Boolean) = set(PreferenceKeys.downloadDescriptions, enabled)
     suspend fun setPlaylistItemLimit(limit: PlaylistItemLimit) = set(PreferenceKeys.playlistItemLimit, limit.storageKey)
+    suspend fun setNumberPlaylistItems(enabled: Boolean) = set(PreferenceKeys.numberPlaylistItems, enabled)
+    suspend fun setUsePlaylistSubfolder(enabled: Boolean) = set(PreferenceKeys.usePlaylistSubfolder, enabled)
 
     /** Sets the default subfolder ([clean] is already sanitized) and remembers it as a custom one. */
     suspend fun setDefaultSubfolder(clean: String) {
