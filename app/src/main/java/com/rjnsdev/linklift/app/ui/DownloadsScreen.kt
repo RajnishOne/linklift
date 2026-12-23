@@ -13,6 +13,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -52,6 +55,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -103,6 +107,19 @@ import com.rjnsdev.linklift.app.util.openDownloadedFile
 import com.rjnsdev.linklift.app.util.resolvableDownloadedUri
 import com.rjnsdev.linklift.app.util.shareDownloadedFile
 
+private enum class DownloadFilterTab {
+    All,
+    Queue,
+    Completed,
+    Failed,
+}
+
+private fun DownloadState.isQueueActive(): Boolean =
+    this == DownloadState.Downloading ||
+        this == DownloadState.Queued ||
+        this == DownloadState.Paused
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DownloadsScreen(
     downloads: List<DownloadEntry>,
@@ -118,18 +135,45 @@ internal fun DownloadsScreen(
 ) {
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
+    var selectedTab by rememberSaveable { mutableStateOf(DownloadFilterTab.All) }
     var viewerDownload by remember { mutableStateOf<DownloadEntry?>(null) }
     var missingMediaDialogDownload by remember { mutableStateOf<DownloadEntry?>(null) }
     var selectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<DownloadId>()) }
     var showDeleteConfirmationDialog by rememberSaveable { mutableStateOf(false) }
-    val filtered = remember(downloads, query) {
+    val searchFiltered = remember(downloads, query) {
         if (query.isBlank()) downloads else downloads.filter {
             it.title.contains(query, ignoreCase = true) || it.description.contains(query, ignoreCase = true)
         }
     }
+    val activeQueueDownloads = remember(searchFiltered) {
+        searchFiltered.filter { it.state.isQueueActive() }
+    }
+    val historyDownloads = remember(searchFiltered) {
+        searchFiltered.filterNot { it.state.isQueueActive() }
+    }
+    val queuedOnlyDownloads = remember(downloads) {
+        downloads.filter { it.state == DownloadState.Queued }
+    }
+    val queuePositionById = remember(downloads) {
+        downloads
+            .filter { it.state == DownloadState.Queued }
+            .mapIndexed { index, entry -> entry.id to (index + 1) }
+            .toMap()
+    }
+    val filtered = remember(searchFiltered, selectedTab) {
+        when (selectedTab) {
+            DownloadFilterTab.All -> searchFiltered
+            DownloadFilterTab.Queue -> searchFiltered.filter { it.state.isQueueActive() }
+            DownloadFilterTab.Completed -> searchFiltered.filter { it.state == DownloadState.Completed }
+            DownloadFilterTab.Failed -> searchFiltered.filter { it.state == DownloadState.Failed }
+        }
+    }
     val visibleIds = remember(filtered) { filtered.map { it.id }.toSet() }
     val failedDownloads = remember(downloads) { downloads.filter { it.state == DownloadState.Failed } }
+    val activeCount = remember(downloads) { downloads.count { it.state == DownloadState.Downloading } }
+    val queuedCount = queuedOnlyDownloads.size
+    val completedCount = remember(downloads) { downloads.count { it.state == DownloadState.Completed } }
 
     LaunchedEffect(downloads) {
         val validIds = downloads.map { it.id }.toSet()
@@ -195,9 +239,52 @@ internal fun DownloadsScreen(
         }
 
         item {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val queueTotal = activeCount + queuedCount
+                FilterChip(
+                    selected = selectedTab == DownloadFilterTab.All,
+                    onClick = { selectedTab = DownloadFilterTab.All },
+                    label = { Text("All (${downloads.size})") },
+                )
+                FilterChip(
+                    selected = selectedTab == DownloadFilterTab.Queue,
+                    onClick = { selectedTab = DownloadFilterTab.Queue },
+                    label = {
+                        Text(if (queueTotal > 0) "Queue ($queueTotal)" else "Queue")
+                    },
+                )
+                FilterChip(
+                    selected = selectedTab == DownloadFilterTab.Completed,
+                    onClick = { selectedTab = DownloadFilterTab.Completed },
+                    label = { Text("Completed ($completedCount)") },
+                )
+                FilterChip(
+                    selected = selectedTab == DownloadFilterTab.Failed,
+                    onClick = { selectedTab = DownloadFilterTab.Failed },
+                    label = { Text("Failed (${failedDownloads.size})") },
+                )
+            }
+        }
+
+        item {
+            val headerTitle = when (selectedTab) {
+                DownloadFilterTab.All -> "Tracked items"
+                DownloadFilterTab.Queue -> "Active queue"
+                DownloadFilterTab.Completed -> "Completed"
+                DownloadFilterTab.Failed -> "Failed"
+            }
+            val headerAction = if (selectedTab == DownloadFilterTab.Queue) {
+                "$activeCount active · $queuedCount queued"
+            } else {
+                "${filtered.size} item${if (filtered.size == 1) "" else "s"}"
+            }
             SectionHeader(
-                title = "Tracked items",
-                action = "${filtered.size} item${if (filtered.size == 1) "" else "s"}",
+                title = headerTitle,
+                action = headerAction,
             )
         }
 
@@ -298,6 +385,19 @@ internal fun DownloadsScreen(
                                         Text("Retry all failed (${failedDownloads.size})")
                                     }
                                 }
+                                if (queuedOnlyDownloads.isNotEmpty()) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            queuedOnlyDownloads.forEach { onCancelDownload(it.id) }
+                                        },
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            contentColor = LinkLiftError,
+                                        ),
+                                        border = BorderStroke(1.dp, LinkLiftError.copy(alpha = 0.45f)),
+                                    ) {
+                                        Text("Cancel queued (${queuedOnlyDownloads.size})")
+                                    }
+                                }
                                 OutlinedButton(onClick = { selectionMode = true }) {
                                     Text("Select items to delete")
                                 }
@@ -310,19 +410,75 @@ internal fun DownloadsScreen(
 
         if (filtered.isEmpty()) {
             item {
+                val emptyTitle = if (selectedTab == DownloadFilterTab.Queue) {
+                    "Queue is empty"
+                } else {
+                    stringResource(R.string.downloads_empty_title)
+                }
+                val emptySubtitle = if (selectedTab == DownloadFilterTab.Queue) {
+                    "Active and waiting downloads will appear here with their queue order."
+                } else {
+                    stringResource(R.string.downloads_empty_subtitle)
+                }
                 EmptyStateCard(
                     icon = Icons.Rounded.CloudDownload,
-                    title = stringResource(R.string.downloads_empty_title),
-                    subtitle = stringResource(R.string.downloads_empty_subtitle),
+                    title = emptyTitle,
+                    subtitle = emptySubtitle,
                 )
             }
-        } else {
-            items(
-                items = filtered,
-                key = { it.id },
-            ) { item ->
-                DownloadDetailCard(
-                    download = item,
+        } else if (selectedTab == DownloadFilterTab.All && activeQueueDownloads.isNotEmpty()) {
+            item {
+                SectionHeader(
+                    title = "Active queue",
+                    action = "$activeCount active · $queuedCount queued",
+                )
+            }
+            downloadDetailItems(
+                items = activeQueueDownloads,
+                queuePositionById = queuePositionById,
+                retryingDownloadIds = retryingDownloadIds,
+                selectionMode = selectionMode,
+                selectedIds = selectedIds,
+                onOpen = { download ->
+                    if (isDownloadedMediaAvailable(context, download.localUri)) {
+                        viewerDownload = download
+                    } else {
+                        missingMediaDialogDownload = download
+                    }
+                },
+                onShare = { download ->
+                    if (isDownloadedMediaAvailable(context, download.localUri)) {
+                        shareDownloadedFile(
+                            context = context,
+                            localUri = download.localUri,
+                            mimeType = download.mimeType,
+                            title = download.title,
+                        )
+                    } else {
+                        missingMediaDialogDownload = download
+                    }
+                },
+                onCopyLink = { url -> copyTextToClipboard(context, url, "Link") },
+                onCancelDownload = onCancelDownload,
+                onRetryDownload = onRetryDownload,
+                onPromptYouTubeAuth = onPromptYouTubeAuth,
+                onSelectionChanged = { id, checked ->
+                    selectedIds = if (checked) selectedIds + id else selectedIds - id
+                },
+            )
+            if (historyDownloads.isNotEmpty()) {
+                item {
+                    SectionHeader(
+                        title = "History",
+                        action = "${historyDownloads.size} item${if (historyDownloads.size == 1) "" else "s"}",
+                    )
+                }
+                downloadDetailItems(
+                    items = historyDownloads,
+                    queuePositionById = emptyMap(),
+                    retryingDownloadIds = retryingDownloadIds,
+                    selectionMode = selectionMode,
+                    selectedIds = selectedIds,
                     onOpen = { download ->
                         if (isDownloadedMediaAvailable(context, download.localUri)) {
                             viewerDownload = download
@@ -342,31 +498,92 @@ internal fun DownloadsScreen(
                             missingMediaDialogDownload = download
                         }
                     },
-                    onCopyLink = { url ->
-                        copyTextToClipboard(context, url, "Link")
-                    },
-                    onCancel = { onCancelDownload(item.id) },
-                    onRetry = { onRetryDownload(item) },
-                    onPromptYouTubeAuth = { onPromptYouTubeAuth(item) },
-                    isRetrying = item.id in retryingDownloadIds,
-                    selectionMode = selectionMode,
-                    selected = item.id in selectedIds,
-                    onSelectionChanged = { checked ->
-                        selectedIds = if (checked) {
-                            selectedIds + item.id
-                        } else {
-                            selectedIds - item.id
-                        }
+                    onCopyLink = { url -> copyTextToClipboard(context, url, "Link") },
+                    onCancelDownload = onCancelDownload,
+                    onRetryDownload = onRetryDownload,
+                    onPromptYouTubeAuth = onPromptYouTubeAuth,
+                    onSelectionChanged = { id, checked ->
+                        selectedIds = if (checked) selectedIds + id else selectedIds - id
                     },
                 )
             }
+        } else {
+            downloadDetailItems(
+                items = filtered,
+                queuePositionById = queuePositionById,
+                retryingDownloadIds = retryingDownloadIds,
+                selectionMode = selectionMode,
+                selectedIds = selectedIds,
+                onOpen = { download ->
+                    if (isDownloadedMediaAvailable(context, download.localUri)) {
+                        viewerDownload = download
+                    } else {
+                        missingMediaDialogDownload = download
+                    }
+                },
+                onShare = { download ->
+                    if (isDownloadedMediaAvailable(context, download.localUri)) {
+                        shareDownloadedFile(
+                            context = context,
+                            localUri = download.localUri,
+                            mimeType = download.mimeType,
+                            title = download.title,
+                        )
+                    } else {
+                        missingMediaDialogDownload = download
+                    }
+                },
+                onCopyLink = { url -> copyTextToClipboard(context, url, "Link") },
+                onCancelDownload = onCancelDownload,
+                onRetryDownload = onRetryDownload,
+                onPromptYouTubeAuth = onPromptYouTubeAuth,
+                onSelectionChanged = { id, checked ->
+                    selectedIds = if (checked) selectedIds + id else selectedIds - id
+                },
+            )
         }
+    }
+}
+
+private fun LazyListScope.downloadDetailItems(
+    items: List<DownloadEntry>,
+    queuePositionById: Map<DownloadId, Int>,
+    retryingDownloadIds: Set<DownloadId>,
+    selectionMode: Boolean,
+    selectedIds: Set<DownloadId>,
+    onOpen: (DownloadEntry) -> Unit,
+    onShare: (DownloadEntry) -> Unit,
+    onCopyLink: (String) -> Unit,
+    onCancelDownload: (DownloadId) -> Unit,
+    onRetryDownload: (DownloadEntry) -> Unit,
+    onPromptYouTubeAuth: (DownloadEntry) -> Unit,
+    onSelectionChanged: (DownloadId, Boolean) -> Unit,
+) {
+    items(
+        items = items,
+        key = { it.id },
+    ) { item ->
+        DownloadDetailCard(
+            download = item,
+            queuePosition = queuePositionById[item.id],
+            onOpen = onOpen,
+            onShare = onShare,
+            onCopyLink = onCopyLink,
+            onCancel = { onCancelDownload(item.id) },
+            onRetry = { onRetryDownload(item) },
+            onPromptYouTubeAuth = { onPromptYouTubeAuth(item) },
+            isRetrying = item.id in retryingDownloadIds,
+            selectionMode = selectionMode,
+            selected = item.id in selectedIds,
+            onSelectionChanged = { checked -> onSelectionChanged(item.id, checked) },
+        )
     }
 }
 
 @Composable
 private fun DownloadDetailCard(
     download: DownloadEntry,
+    queuePosition: Int? = null,
     onOpen: (DownloadEntry) -> Unit,
     onShare: (DownloadEntry) -> Unit = {},
     onCopyLink: (String) -> Unit = {},
@@ -407,6 +624,7 @@ private fun DownloadDetailCard(
                     progress = download.progress,
                     downloadedBytes = download.downloadedBytes,
                     totalBytes = download.totalBytes,
+                    queuePosition = queuePosition,
                     selectionMode = selectionMode,
                     isActive = isActive,
                     sourceUrl = download.sourceUrl,
@@ -639,6 +857,7 @@ private fun DownloadDetailCardProgress(
     progress: Float,
     downloadedBytes: Long,
     totalBytes: Long?,
+    queuePosition: Int? = null,
     selectionMode: Boolean,
     isActive: Boolean,
     sourceUrl: String? = null,
@@ -659,6 +878,9 @@ private fun DownloadDetailCardProgress(
             )
         }
         InfoChip(title = downloadStateLabel(state), value = "Status", compact = true)
+        if (state == DownloadState.Queued && queuePosition != null) {
+            InfoChip(title = "#$queuePosition", value = "Queue", compact = true)
+        }
         InfoChip(title = formatBytes(downloadedBytes), value = "Downloaded", compact = true)
         totalBytes?.let { InfoChip(title = formatBytes(it), value = "Total", compact = true) }
     }
