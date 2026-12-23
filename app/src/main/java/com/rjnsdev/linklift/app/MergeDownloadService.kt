@@ -52,7 +52,6 @@ import com.rjnsdev.linklift.app.util.mergeJobToDownloadId
 
 class MergeDownloadService : Service() {
     companion object {
-        private const val MAX_CONCURRENT_WORKERS = 3
         /** New id so devices that already created the old LOW-importance channel get DEFAULT. */
         const val CHANNEL_ID = "linklift_merge_downloads_progress"
         const val SUMMARY_NOTIFICATION_ID = 41010
@@ -456,7 +455,7 @@ class MergeDownloadService : Service() {
     }
 
     private fun drainQueueLocked() {
-        while (activeWorkerCount < MAX_CONCURRENT_WORKERS && pendingQueue.isNotEmpty()) {
+        while (activeWorkerCount < 2 && pendingQueue.isNotEmpty()) {
             val nextTask = pendingQueue.poll() ?: break
             activeWorkerCount++
             val job = serviceScope.launch {
