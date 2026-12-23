@@ -33,6 +33,9 @@ import com.rjnsdev.linklift.app.util.shouldUseMergeServiceForBatch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +47,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import com.rjnsdev.linklift.engine.util.buildSafeFileName
 import com.rjnsdev.linklift.engine.util.chooseFormatForPreset
 import com.rjnsdev.linklift.engine.util.PlannedOutput
@@ -71,6 +78,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     private var analysisJob: Job? = null
     /** Active batch-download coroutine that walks the selected playlist/bulk entries. */
     private var batchProcessingJob: Job? = null
+    private val mergeJobCounter = AtomicLong(0L)
 
     private val _uiState = MutableStateFlow(
         LinkLiftUiState(
@@ -760,6 +768,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         audioPrefOverride: AudioFormatPreference? = null,
         audioQualityOverride: AudioQualityPreset? = null,
         forceAudioOnly: Boolean = false,
+        updateNavigationAndMessage: Boolean = true,
     ) {
         val audioFormat = format.mergeAudio // might be null
         val effectiveAudioPref = audioPrefOverride ?: uiState.value.settings.preferredAudioFormat
@@ -771,7 +780,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val outputMime = planned.mimeType
         val fileItem = if (outputTitleOverride.isNullOrBlank()) item else item.copy(title = outputTitleOverride)
         val outputFileName = mergeOutputFileName(fileItem, planned)
-        val jobId = "merge-${System.currentTimeMillis()}-${(0..9999).random()}"
+        val jobId = "merge-${System.currentTimeMillis()}-${mergeJobCounter.incrementAndGet()}"
         val effectiveSubfolder = subfolder ?: uiState.value.targetSubfolder.takeIf { it.isNotBlank() } ?: uiState.value.settings.downloadSubfolder
         val downloadLoc = defaultDownloadLocation(effectiveSubfolder)
 
@@ -858,20 +867,22 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
         MergeDownloadService.enqueue(context = appContext, request = request)
 
-        val actionLabel = if (isMp3Requested && !format.ext.equals("mp3", ignoreCase = true)) {
-            str(R.string.action_converting)
-        } else if (format.requiresMerge) {
-            str(R.string.action_merging)
-        } else {
-            str(R.string.action_downloading)
-        }
-        _uiState.update {
-            it.copy(
-                currentScreen = AppScreen.Downloads,
-                message = str(R.string.msg_action_saving_to, actionLabel, formatLabel, downloadLoc),
-                targetSubfolder = it.settings.downloadSubfolder,
-                isFromShare = false,
-            )
+        if (updateNavigationAndMessage) {
+            val actionLabel = if (isMp3Requested && !format.ext.equals("mp3", ignoreCase = true)) {
+                str(R.string.action_converting)
+            } else if (format.requiresMerge) {
+                str(R.string.action_merging)
+            } else {
+                str(R.string.action_downloading)
+            }
+            _uiState.update {
+                it.copy(
+                    currentScreen = AppScreen.Downloads,
+                    message = str(R.string.msg_action_saving_to, actionLabel, formatLabel, downloadLoc),
+                    targetSubfolder = it.settings.downloadSubfolder,
+                    isFromShare = false,
+                )
+            }
         }
     }
 
@@ -1210,226 +1221,231 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             usePlaylistSubfolder = usePlaylistSubfolder,
         )
         val batchLocation = defaultDownloadLocation(batchFolder)
+        val totalEntries = batch.entries.size
+        val conflictPolicy = state.settings.fileConflictBehavior
+        val preferAudioOnly = state.batchAudioOnly
+        val preset = if (preferAudioOnly) {
+            state.settings.preferredQuality
+        } else {
+            state.batchQualityPreset
+                ?: state.settings.preferredQuality.takeIf { it != QualityPreset.AskEveryTime }
+                ?: QualityPreset.BestQuality
+        }
+        val videoPref = state.settings.preferredVideoFormat
+        val audioPref = state.batchAudioFormat ?: state.settings.preferredAudioFormat
+        val audioQuality = state.batchAudioQuality ?: state.settings.preferredAudioQuality
+
+        // Navigate to Downloads immediately so queued items appear as they resolve in parallel
+        // rather than blocking the user on BatchScreen until every entry finishes resolving.
+        _uiState.update {
+            it.copy(
+                currentScreen = AppScreen.Downloads,
+                batch = null,
+                selectedBatchIndices = emptySet(),
+                batchQualityPreset = null,
+                showBatchQualityDialog = false,
+                pendingBatchDownloadAfterQuality = false,
+                targetSubfolder = it.settings.downloadSubfolder,
+                isFromShare = false,
+                batchProgress = BatchProgress(
+                    total = selectedIndexedEntries.size,
+                    processed = 0,
+                    succeeded = 0,
+                    failed = 0,
+                    currentTitle = selectedIndexedEntries.firstOrNull()?.second?.title,
+                ),
+                message = "Resolving & queuing ${selectedIndexedEntries.size} items to $batchLocation…",
+            )
+        }
 
         batchProcessingJob?.cancel()
         batchProcessingJob = viewModelScope.launch(Dispatchers.IO) {
-            _uiState.update {
-                it.copy(
-                    batchProgress = BatchProgress(
-                        total = selectedIndexedEntries.size,
-                        processed = 0,
-                        succeeded = 0,
-                        failed = 0,
-                        currentTitle = selectedIndexedEntries.firstOrNull()?.second?.title,
-                    ),
-                )
-            }
+            val succeeded = AtomicInteger(0)
+            val skipped = AtomicInteger(0)
+            val failed = AtomicInteger(0)
+            val processed = AtomicInteger(0)
+            val resolveGate = Semaphore(BATCH_RESOLVE_CONCURRENCY)
 
-            var succeeded = 0
-            var skipped = 0
-            var failed = 0
             try {
-                selectedIndexedEntries.forEachIndexed { processedIndex, (batchIndex, entry) ->
-                    ensureActive()
-                    val conflictPolicy = uiState.value.settings.fileConflictBehavior
+                coroutineScope {
+                    selectedIndexedEntries.map { (batchIndex, entry) ->
+                        async {
+                            resolveGate.withPermit {
+                                ensureActive()
 
-                    // 1. Pre-check: skip resolution & download immediately if file already exists in target subfolder
-                    if (conflictPolicy == FileConflictBehavior.Skip) {
-                        val preCheckTitle = buildPlaylistItemFileTitle(
-                            title = entry.title,
-                            zeroBasedIndex = batchIndex,
-                            totalEntries = batch.entries.size,
-                            includeNumberPrefix = numberItems,
-                        )
-                        val existingPreUri = findExistingBatchEntryFile(
-                            context = appContext,
-                            title = preCheckTitle,
-                            sourceUrl = entry.sourceUrl,
-                            isAudioOnly = uiState.value.batchAudioOnly,
-                            subfolder = batchFolder,
-                        )
-                        if (existingPreUri != null) {
-                            skipped++
-                            succeeded++
-                            _uiState.update { current ->
-                                val existing = current.batchProgress ?: BatchProgress(
-                                    total = selectedIndexedEntries.size,
-                                    processed = 0,
-                                    succeeded = 0,
-                                    failed = 0,
-                                )
-                                current.copy(
-                                    batchProgress = existing.copy(
-                                        processed = processedIndex + 1,
-                                        succeeded = succeeded,
-                                        failed = failed,
-                                        currentTitle = str(R.string.batch_entry_skipped_exists, entry.title),
-                                    ),
-                                )
+                                // 1. Pre-check: skip resolution & download immediately if file already exists
+                                if (conflictPolicy == FileConflictBehavior.Skip) {
+                                    val preCheckTitle = buildPlaylistItemFileTitle(
+                                        title = entry.title,
+                                        zeroBasedIndex = batchIndex,
+                                        totalEntries = totalEntries,
+                                        includeNumberPrefix = numberItems,
+                                    )
+                                    val existingPreUri = findExistingBatchEntryFile(
+                                        context = appContext,
+                                        title = preCheckTitle,
+                                        sourceUrl = entry.sourceUrl,
+                                        isAudioOnly = preferAudioOnly,
+                                        subfolder = batchFolder,
+                                    )
+                                    if (existingPreUri != null) {
+                                        skipped.incrementAndGet()
+                                        val s = succeeded.incrementAndGet()
+                                        val p = processed.incrementAndGet()
+                                        _uiState.update { current ->
+                                            val existing = current.batchProgress ?: BatchProgress(
+                                                total = selectedIndexedEntries.size,
+                                                processed = 0,
+                                                succeeded = 0,
+                                                failed = 0,
+                                            )
+                                            current.copy(
+                                                batchProgress = existing.copy(
+                                                    processed = p,
+                                                    succeeded = s,
+                                                    failed = failed.get(),
+                                                    currentTitle = str(R.string.batch_entry_skipped_exists, entry.title),
+                                                ),
+                                            )
+                                        }
+                                        return@withPermit
+                                    }
+                                }
+
+                                val previewResult = runCatching {
+                                    analysis.resolve(entry.sourceUrl)
+                                }.getOrNull()
+                                ensureActive()
+
+                                val enqueueOk = previewResult?.let { preview ->
+                                    val primary = preview.items.firstOrNull() ?: return@let null
+                                    val chosen = if (preferAudioOnly) {
+                                        chooseAudioOnlyFormat(primary.formats, audioPref, audioQuality) {
+                                            selectBatchFormat(
+                                                formats = primary.formats,
+                                                preset = preset,
+                                                videoPref = videoPref,
+                                                audioPref = audioPref,
+                                                preferAudioOnly = true,
+                                            )
+                                        }
+                                    } else {
+                                        selectBatchFormat(
+                                            formats = primary.formats,
+                                            preset = preset,
+                                            videoPref = videoPref,
+                                            audioPref = audioPref,
+                                            preferAudioOnly = false,
+                                        )
+                                    }
+
+                                    if (preferAudioOnly && chosen == null) {
+                                        android.util.Log.w("LinkLiftViewModel", "Batch audio-only: no audio-capable format for ${entry.sourceUrl}")
+                                        return@let false
+                                    }
+
+                                    // 2. Post-resolve check: predict the exact output name (#64).
+                                    val planned = planBatchOutput(chosen, audioPref, preferAudioOnly)
+                                    val resolvedFileTitle = buildPlaylistItemFileTitle(
+                                        title = primary.title.ifBlank { entry.title },
+                                        zeroBasedIndex = batchIndex,
+                                        totalEntries = totalEntries,
+                                        includeNumberPrefix = numberItems,
+                                    )
+                                    val outputFileName = mergeOutputFileName(primary.copy(title = resolvedFileTitle), planned)
+                                    val resolution = FileConflictResolver.resolve(appContext, outputFileName, batchFolder, conflictPolicy, LinkLiftDownloadFolder)
+                                    if (resolution is FileConflictResolution.Skip) {
+                                        skipped.incrementAndGet()
+                                        return@let true
+                                    }
+
+                                    val useMergeService = shouldUseMergeServiceForBatch(
+                                        chosen = chosen,
+                                        sourceUrl = entry.sourceUrl,
+                                        audioPref = audioPref,
+                                        preferAudioOnly = preferAudioOnly,
+                                    )
+                                    if (useMergeService && chosen != null) {
+                                        runCatching {
+                                            enqueueMergeJob(
+                                                sourceUrl = entry.sourceUrl,
+                                                item = primary,
+                                                format = chosen,
+                                                subfolder = batchFolder,
+                                                outputTitleOverride = if (numberItems) resolvedFileTitle else null,
+                                                audioPrefOverride = audioPref,
+                                                audioQualityOverride = audioQuality,
+                                                forceAudioOnly = preferAudioOnly,
+                                                updateNavigationAndMessage = false,
+                                            )
+                                        }.isSuccess
+                                    } else {
+                                        val resolved = resolveItemForDownload(
+                                            item = primary,
+                                            formatId = chosen?.formatId,
+                                            titleOverride = if (numberItems) resolvedFileTitle else null,
+                                        )
+                                        runCatching {
+                                            enqueuePreviewItems(
+                                                sourceUrl = entry.sourceUrl,
+                                                items = listOf(resolved),
+                                                formats = listOf(chosen),
+                                                subfolder = batchFolder,
+                                            )
+                                        }.isSuccess
+                                    }
+                                } ?: false
+
+                                val s = if (enqueueOk) succeeded.incrementAndGet() else succeeded.get()
+                                val f = if (!enqueueOk) failed.incrementAndGet() else failed.get()
+                                val p = processed.incrementAndGet()
+
+                                _uiState.update { current ->
+                                    val existing = current.batchProgress ?: BatchProgress(
+                                        total = selectedIndexedEntries.size,
+                                        processed = 0,
+                                        succeeded = 0,
+                                        failed = 0,
+                                    )
+                                    current.copy(
+                                        batchProgress = existing.copy(
+                                            processed = p,
+                                            succeeded = s,
+                                            failed = f,
+                                            currentTitle = entry.title,
+                                        ),
+                                    )
+                                }
                             }
-                            return@forEachIndexed
                         }
-                    }
-
-                    _uiState.update { current ->
-                        val existing = current.batchProgress ?: BatchProgress(
-                            total = selectedIndexedEntries.size,
-                            processed = 0,
-                            succeeded = 0,
-                            failed = 0,
-                        )
-                        current.copy(
-                            batchProgress = existing.copy(
-                                currentTitle = entry.title,
-                            ),
-                        )
-                    }
-
-                    val previewResult = runCatching {
-                        analysis.resolve(entry.sourceUrl)
-                    }.getOrNull()
-                    ensureActive()
-
-                    val enqueueOk = previewResult?.let { preview ->
-                        val primary = preview.items.firstOrNull() ?: return@let null
-                        val preset = if (uiState.value.batchAudioOnly) {
-                            uiState.value.settings.preferredQuality
-                        } else {
-                            uiState.value.batchQualityPreset
-                                ?: uiState.value.settings.preferredQuality.takeIf { it != QualityPreset.AskEveryTime }
-                                ?: QualityPreset.BestQuality
-                        }
-                        val videoPref = uiState.value.settings.preferredVideoFormat
-                        val audioPref = uiState.value.batchAudioFormat ?: uiState.value.settings.preferredAudioFormat
-                        val audioQuality = uiState.value.batchAudioQuality ?: uiState.value.settings.preferredAudioQuality
-                        val preferAudioOnly = uiState.value.batchAudioOnly
-                        val chosen = if (preferAudioOnly) {
-                            chooseAudioOnlyFormat(primary.formats, audioPref, audioQuality) {
-                                selectBatchFormat(
-                                    formats = primary.formats,
-                                    preset = preset,
-                                    videoPref = videoPref,
-                                    audioPref = audioPref,
-                                    preferAudioOnly = true,
-                                )
-                            }
-                        } else {
-                            selectBatchFormat(
-                                formats = primary.formats,
-                                preset = preset,
-                                videoPref = videoPref,
-                                audioPref = audioPref,
-                                preferAudioOnly = false,
-                            )
-                        }
-
-                        if (preferAudioOnly && chosen == null) {
-                            // No format with an audio track (e.g. only video-only streams): fail early
-                            // instead of downloading a video that cannot be converted.
-                            android.util.Log.w("LinkLiftViewModel", "Batch audio-only: no audio-capable format for ${entry.sourceUrl}")
-                            return@let false
-                        }
-
-                        // 2. Post-resolve check: predict the exact output name. Uses the same
-                        // planning as enqueueMergeJob so the prediction can't drift from it (#64).
-                        val planned = planBatchOutput(chosen, audioPref, preferAudioOnly)
-                        val resolvedFileTitle = buildPlaylistItemFileTitle(
-                            title = primary.title.ifBlank { entry.title },
-                            zeroBasedIndex = batchIndex,
-                            totalEntries = batch.entries.size,
-                            includeNumberPrefix = numberItems,
-                        )
-                        val outputFileName = mergeOutputFileName(primary.copy(title = resolvedFileTitle), planned)
-                        val resolution = FileConflictResolver.resolve(appContext, outputFileName, batchFolder, conflictPolicy, LinkLiftDownloadFolder)
-                        if (resolution is FileConflictResolution.Skip) {
-                            skipped++
-                            return@let true // Treated as handled without enqueuing
-                        }
-
-                        val useMergeService = shouldUseMergeServiceForBatch(
-                            chosen = chosen,
-                            sourceUrl = entry.sourceUrl,
-                            audioPref = audioPref,
-                            preferAudioOnly = preferAudioOnly,
-                        )
-                        if (useMergeService && chosen != null) {
-                            runCatching {
-                                enqueueMergeJob(
-                                    sourceUrl = entry.sourceUrl,
-                                    item = primary,
-                                    format = chosen,
-                                    subfolder = batchFolder,
-                                    outputTitleOverride = if (numberItems) resolvedFileTitle else null,
-                                    audioPrefOverride = audioPref,
-                                    audioQualityOverride = audioQuality,
-                                    forceAudioOnly = preferAudioOnly,
-                                )
-                            }.isSuccess
-                        } else {
-                            val resolved = resolveItemForDownload(
-                                item = primary,
-                                formatId = chosen?.formatId,
-                                titleOverride = if (numberItems) resolvedFileTitle else null,
-                            )
-                            runCatching {
-                                enqueuePreviewItems(
-                                    sourceUrl = entry.sourceUrl,
-                                    items = listOf(resolved),
-                                    formats = listOf(chosen),
-                                    subfolder = batchFolder,
-                                )
-                            }.isSuccess
-                        }
-                    } ?: false
-
-                    if (enqueueOk) succeeded++ else failed++
-
-                    _uiState.update { current ->
-                        val existing = current.batchProgress ?: BatchProgress(
-                            total = selectedIndexedEntries.size,
-                            processed = 0,
-                            succeeded = 0,
-                            failed = 0,
-                        )
-                        current.copy(
-                            batchProgress = existing.copy(
-                                processed = processedIndex + 1,
-                                succeeded = succeeded,
-                                failed = failed,
-                                currentTitle = entry.title,
-                            ),
-                        )
-                    }
+                    }.awaitAll()
                 }
             } catch (cancellation: CancellationException) {
-                // cancelBatchProcessing() already cleared batchProgress/batch
-                // and surfaced a snackbar message — just bail.
                 throw cancellation
             }
 
             batchProcessingJob = null
+            val totalSkipped = skipped.get()
+            val totalSucceeded = succeeded.get()
+            val totalFailed = failed.get()
             val batchMsg = buildString {
-                val queued = (succeeded - skipped).coerceAtLeast(0)
+                val queued = (totalSucceeded - totalSkipped).coerceAtLeast(0)
                 append(str(R.string.batch_summary_queued, queued, selectedIndexedEntries.size))
-                if (skipped > 0) append(str(R.string.batch_summary_skipped, skipped))
-                if (failed > 0) append(str(R.string.batch_summary_failed, failed))
+                if (totalSkipped > 0) append(str(R.string.batch_summary_skipped, totalSkipped))
+                if (totalFailed > 0) append(str(R.string.batch_summary_failed, totalFailed))
                 append(str(R.string.batch_summary_saved_to, batchLocation))
             }
             _uiState.update {
                 it.copy(
-                    currentScreen = AppScreen.Downloads,
                     batchProgress = null,
-                    batch = null,
-                    selectedBatchIndices = emptySet(),
-                    batchQualityPreset = null,
-                    showBatchQualityDialog = false,
-                    pendingBatchDownloadAfterQuality = false,
-                    targetSubfolder = it.settings.downloadSubfolder,
-                    isFromShare = false,
                     message = batchMsg,
                 )
             }
         }
+    }
+
+    private companion object {
+        const val BATCH_RESOLVE_CONCURRENCY = 3
     }
 
     private fun resolveItemForDownload(
