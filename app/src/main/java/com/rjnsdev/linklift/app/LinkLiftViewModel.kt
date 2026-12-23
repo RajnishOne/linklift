@@ -1255,7 +1255,12 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                     failed = 0,
                     currentTitle = selectedIndexedEntries.firstOrNull()?.second?.title,
                 ),
-                message = "Resolving & queuing ${selectedIndexedEntries.size} items to $batchLocation…",
+                message = plural(
+                    R.plurals.msg_batch_queuing_items,
+                    selectedIndexedEntries.size,
+                    selectedIndexedEntries.size,
+                    batchLocation,
+                ),
             )
         }
 
@@ -1463,10 +1468,6 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             val chosen: MediaFormat?,
             val resolvedFileTitle: String,
         ) : BatchResolvedSlot
-    }
-
-    private companion object {
-        const val BATCH_RESOLVE_CONCURRENCY = 2
     }
 
     private fun resolveItemForDownload(
@@ -2127,6 +2128,9 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         retryDownload(pending)
     }
 
+    private companion object {
+        const val BATCH_RESOLVE_CONCURRENCY = 2
+    }
 }
 
 internal fun hasPlayableMediaUrls(format: MediaFormat?): Boolean {

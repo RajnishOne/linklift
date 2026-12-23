@@ -188,12 +188,16 @@ internal fun DownloadsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Resolving batch (${batchProgress.processed}/${batchProgress.total})",
+                                text = stringResource(
+                                    R.string.downloads_resolving_batch,
+                                    batchProgress.processed,
+                                    batchProgress.total,
+                                ),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = Color.White,
                             )
                             TextButton(onClick = onCancelBatch) {
-                                Text("Cancel batch", color = LinkLiftError)
+                                Text(stringResource(R.string.downloads_cancel_batch), color = LinkLiftError)
                             }
                         }
                         batchProgress.currentTitle?.takeIf { it.isNotBlank() }?.let { title ->
