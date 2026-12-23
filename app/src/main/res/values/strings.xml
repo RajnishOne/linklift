@@ -334,7 +334,6 @@
     <string name="merge_state_cancelled">Cancelled</string>
     <string name="merge_failure_notification_title">Couldn\'t finish download</string>
     <string name="merge_error_not_enough_storage">Not enough free storage: needs about %1$s, %2$s available.</string>
-
     <!-- Active queue UI (#108) -->
     <string name="downloads_tab_all">All (%1$d)</string>
     <string name="downloads_tab_queue">Queue</string>
@@ -364,4 +363,10 @@
         <item quantity="one">%1$d item</item>
         <item quantity="other">%1$d items</item>
     </plurals>
+    <plurals name="msg_batch_queuing_items">
+        <item quantity="one">Resolving &amp; queuing %1$d item to %2$s…</item>
+        <item quantity="other">Resolving &amp; queuing %1$d items to %2$s…</item>
+    </plurals>
+    <string name="downloads_resolving_batch">Resolving batch (%1$d/%2$d)</string>
+    <string name="downloads_cancel_batch">Cancel batch</string>
 </resources>

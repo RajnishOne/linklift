@@ -258,6 +258,8 @@ internal fun LinkLiftRoot(
                                 )
                             },
                             retryingDownloadIds = uiState.retryingDownloadIds,
+                            batchProgress = uiState.batchProgress,
+                            onCancelBatch = viewModel::cancelBatchProcessing,
                         )
                         AppScreen.Settings -> SettingsScreen(
                             preferences = uiState.settings,

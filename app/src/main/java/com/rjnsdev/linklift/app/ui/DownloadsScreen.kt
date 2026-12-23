@@ -133,6 +133,8 @@ internal fun DownloadsScreen(
     onRetrySelected: (Set<DownloadId>) -> Unit = {},
     onPromptYouTubeAuth: (DownloadEntry) -> Unit = {},
     retryingDownloadIds: Set<DownloadId> = emptySet(),
+    batchProgress: BatchProgress? = null,
+    onCancelBatch: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -303,6 +305,55 @@ internal fun DownloadsScreen(
         contentPadding = linkLiftListContentPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        if (batchProgress != null && batchProgress.isActive) {
+            item {
+                NeonCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.downloads_resolving_batch,
+                                    batchProgress.processed,
+                                    batchProgress.total,
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color.White,
+                            )
+                            TextButton(onClick = onCancelBatch) {
+                                Text(stringResource(R.string.downloads_cancel_batch), color = LinkLiftError)
+                            }
+                        }
+                        batchProgress.currentTitle?.takeIf { it.isNotBlank() }?.let { title ->
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LinkLiftTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        val fraction = if (batchProgress.total > 0) {
+                            batchProgress.processed.toFloat() / batchProgress.total.toFloat()
+                        } else {
+                            0f
+                        }
+                        LinearProgressIndicator(
+                            progress = { fraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp),
+                            color = LinkLiftAccent,
+                            trackColor = Color.White.copy(alpha = 0.08f),
+                        )
+                    }
+                }
+            }
+        }
+
         item {
             OutlinedTextField(
                 value = query,
