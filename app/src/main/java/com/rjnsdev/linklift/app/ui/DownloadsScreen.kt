@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.rjnsdev.linklift.app.ui
 
 import com.rjnsdev.linklift.engine.model.*
@@ -214,7 +216,6 @@ internal fun DownloadsScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = LinkLiftTextSecondary,
                         )
-                        @OptIn(ExperimentalLayoutApi::class)
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -647,11 +648,11 @@ private fun DownloadDetailCardProgress(
     onCancel: () -> Unit,
 ) {
     val platform = getPlatformBrand(sourceUrl)
-    @OptIn(ExperimentalLayoutApi::class)
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         if (platform != null) {
             InfoChip(
@@ -833,11 +834,11 @@ private fun DownloadedFileViewer(
                             color = LinkLiftTextSecondary,
                         )
                         val platform = getPlatformBrand(download.sourceUrl)
-                        @OptIn(ExperimentalLayoutApi::class)
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (platform != null) {
                                 InfoChip(

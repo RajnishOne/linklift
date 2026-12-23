@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.rjnsdev.linklift.app.ui
 
 import com.rjnsdev.linklift.engine.model.*
@@ -365,7 +367,6 @@ internal fun BatchScreen(
                                 color = LinkLiftTextSecondary,
                             )
                         }
-                        @OptIn(ExperimentalLayoutApi::class)
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),

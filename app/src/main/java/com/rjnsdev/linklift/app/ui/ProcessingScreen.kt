@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalLayoutApi::class)
+
 package com.rjnsdev.linklift.app.ui
 
 import com.rjnsdev.linklift.app.*
@@ -134,7 +136,6 @@ internal fun ProcessingScreen(
                         )
                     }
                 } else {
-                    @OptIn(ExperimentalLayoutApi::class)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
