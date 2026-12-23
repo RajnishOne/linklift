@@ -334,6 +334,35 @@
     <string name="merge_state_cancelled">Cancelled</string>
     <string name="merge_failure_notification_title">Couldn\'t finish download</string>
     <string name="merge_error_not_enough_storage">Not enough free storage: needs about %1$s, %2$s available.</string>
+    <!-- Active queue UI (#108) -->
+    <string name="downloads_tab_all">All (%1$d)</string>
+    <string name="downloads_tab_queue">Queue</string>
+    <string name="downloads_tab_queue_count">Queue (%1$d)</string>
+    <string name="downloads_tab_completed">Completed (%1$d)</string>
+    <string name="downloads_tab_failed">Failed (%1$d)</string>
+    <string name="downloads_header_tracked">Tracked items</string>
+    <string name="downloads_header_queue">Active queue</string>
+    <string name="downloads_header_completed">Completed</string>
+    <string name="downloads_header_failed">Failed</string>
+    <string name="downloads_header_history">History</string>
+    <string name="downloads_queue_summary">%1$d active · %2$d queued</string>
+    <string name="downloads_queue_summary_with_paused">%1$d active · %2$d paused · %3$d queued</string>
+    <string name="downloads_queue_empty_title">Queue is empty</string>
+    <string name="downloads_queue_empty_subtitle">Active and waiting downloads will appear here with their queue order.</string>
+    <string name="downloads_cancel_queued">Cancel queued (%1$d)</string>
+    <string name="downloads_cancel_queued_title">Cancel queued downloads?</string>
+    <plurals name="downloads_cancel_queued_message">
+        <item quantity="one">Cancel %1$d waiting download in the queue?</item>
+        <item quantity="other">Cancel %1$d waiting downloads in the queue?</item>
+    </plurals>
+    <string name="downloads_cancel_queued_confirm">Cancel queued</string>
+    <string name="downloads_keep_queued">Keep</string>
+    <string name="downloads_chip_queue_label">Queue</string>
+    <string name="downloads_chip_queue_position">#%1$d</string>
+    <plurals name="downloads_item_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
     <plurals name="msg_batch_queuing_items">
         <item quantity="one">Resolving &amp; queuing %1$d item to %2$s…</item>
         <item quantity="other">Resolving &amp; queuing %1$d items to %2$s…</item>
