@@ -1,1 +1,374 @@
+<resources>
+    <string name="app_name">LinkLift</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Accueil</string>
+    <string name="nav_downloads">Téléchargements</string>
+    <string name="nav_settings">Paramètres</string>
+
+    <!-- Home Screen -->
+    <string name="home_search_placeholder">Coller un lien vidéo ou audio…</string>
+    <string name="home_analyze_button">Analyser le lien</string>
+    <string name="home_clear_button">Effacer le lien</string>
+    <string name="home_paste_button">Coller</string>
+    <string name="home_supported_sources">Sources prises en charge</string>
+    <string name="home_supported_sources_desc">Flux directs et téléchargements haute vitesse depuis les plateformes populaires.</string>
+    <string name="home_supported_platforms">Plateformes prises en charge</string>
+    <string name="home_paste_media_link">Coller un lien média</string>
+    <string name="home_paste_media_desc">Collez une vidéo, un audio, une playlist ou plusieurs URL pour les mettre en file d\'attente.</string>
+    <string name="home_paste_placeholder">Collez un ou plusieurs liens ici</string>
+    <string name="home_open_playlist">Ouvrir la playlist</string>
+    <string name="home_analyze_download">Analyser et télécharger</string>
+    <string name="home_review_links">Vérifier %1$d liens</string>
+    <string name="home_links_detected">%1$d liens détectés</string>
+    <string name="home_playlist_detected">Lien de playlist ou de chaîne</string>
+    <string name="home_yt_title">YouTube</string>
+    <string name="home_yt_desc">Vidéos, Shorts, playlists, audio</string>
+    <string name="home_ig_title">Instagram</string>
+    <string name="home_ig_desc">Reels, publications, vidéos, photos</string>
+    <string name="home_direct_title">Liens médias directs</string>
+    <string name="home_direct_desc">MP4, WebM, MP3, M4A, JPG, PNG</string>
+
+    <!-- Downloads Screen -->
+    <string name="downloads_title">Téléchargements</string>
+    <string name="downloads_search_placeholder">Rechercher dans les téléchargements…</string>
+    <string name="downloads_empty_title">Aucun téléchargement</string>
+    <string name="downloads_empty_subtitle">Vos médias précédents et fichiers terminés apparaîtront ici.</string>
+    <string name="downloads_select_all">Tout sélectionner</string>
+    <string name="downloads_delete_selected">Supprimer</string>
+    <string name="downloads_clear_selection">Effacer</string>
+
+    <!-- Dialogs -->
+    <string name="dialog_file_deleted_title">Fichier supprimé</string>
+    <string name="dialog_file_deleted_reanalyze">Réanalyser</string>
+    <plurals name="dialog_delete_title">
+        <item quantity="one">Supprimer 1 téléchargement ?</item>
+        <item quantity="other">Supprimer %1$d téléchargements ?</item>
+    </plurals>
+    <plurals name="dialog_delete_message">
+        <item quantity="one">Voulez-vous vraiment retirer ce téléchargement ?</item>
+        <item quantity="other">Voulez-vous vraiment retirer ces %1$d téléchargements ?</item>
+    </plurals>
+    <string name="dialog_delete_from_storage">Supprimer les fichiers de l\'appareil</string>
+    <string name="dialog_delete_from_storage_desc_active">Supprime définitivement les fichiers du stockage pour libérer de l\'espace.</string>
+    <string name="dialog_delete_from_storage_desc_inactive">Les fichiers resteront dans Download/LinkLift.</string>
+    <string name="dialog_delete_confirm">Supprimer</string>
+    <string name="dialog_delete_remove_list">Retirer de la liste</string>
+    <string name="dialog_cancel">Annuler</string>
+    <string name="dialog_ok">OK</string>
+
+    <!-- Video Player Controls & Overlay -->
+    <string name="player_exit_fullscreen">Quitter le plein écran</string>
+    <string name="player_back">Retour</string>
+    <string name="player_no_cc">Aucun sous-titre disponible pour cette vidéo</string>
+    <string name="player_cc">Sous-titres</string>
+    <string name="player_cc_unavailable">Sous-titres indisponibles</string>
+    <string name="player_aspect_ratio">Format d\'image</string>
+    <string name="player_settings">Paramètres du lecteur</string>
+    <string name="player_toggle_fullscreen">Plein écran</string>
+
+    <!-- Video Player Settings Sheet -->
+    <string name="player_settings_title">Commandes et paramètres du lecteur</string>
+    <string name="player_close">Fermer</string>
+    <string name="player_rewind_10s">-10 s</string>
+    <string name="player_forward_10s">+10 s</string>
+    <string name="player_unmute">Réactiver le son</string>
+    <string name="player_mute">Couper le son</string>
+    <string name="player_looping">Lecture en boucle</string>
+    <string name="player_loop_off">Boucle désactivée</string>
+    <string name="player_speed_title">Vitesse de lecture (%1$sx)</string>
+    <string name="player_video_quality">Qualité vidéo</string>
+    <string name="player_aspect_ratio_mode">Mode d\'affichage</string>
+    <string name="player_fit">Ajuster</string>
+    <string name="player_zoom">Zoomer</string>
+    <string name="player_fill">Remplir</string>
+    <string name="player_fixed_width">Largeur fixe</string>
+    <string name="player_subtitles_title">Sous-titres</string>
+    <string name="player_no_subtitles">Aucune piste de sous-titres détectée dans cette source.</string>
+    <string name="player_subtitles_off">Désactivés</string>
+    <string name="player_audio_track">Piste audio</string>
+
+    <!-- Preview Screen -->
+    <string name="preview_choose_folder">Choisir le dossier de téléchargement</string>
+    <string name="preview_platform">Plateforme</string>
+    <string name="preview_source">Source</string>
+    <string name="preview_size">Taille</string>
+    <string name="preview_duration">Durée</string>
+    <string name="preview_resolution">Résolution</string>
+    <string name="preview_post_items">Éléments de la publication</string>
+    <string name="preview_items_selected">%1$d sur %2$d sélectionné(s)</string>
+    <string name="preview_tap_to_preview">Appuyez sur une pastille pour prévisualiser un élément. Cochez ceux que vous souhaitez télécharger.</string>
+    <string name="preview_select_all">Tout sélectionner</string>
+    <string name="preview_clear">Effacer</string>
+    <string name="preview_download_current">Télécharger l\'élément actuel</string>
+    <string name="preview_download">Télécharger</string>
+    <string name="preview_select_items_to_download">Sélectionner les éléments à télécharger</string>
+    <string name="preview_format">Format</string>
+    <string name="preview_direct_link_desc">Lien direct. LinkLift enregistrera le fichier original.</string>
+    <string name="preview_single_quality_desc">Cette source ne propose qu\'une seule qualité.</string>
+    <string name="preview_choose_stream">Choisissez une résolution ou un flux audio.</string>
+    <string name="preview_video">Vidéo</string>
+    <string name="preview_audio">Audio</string>
+    <string name="preview_audio_only">Audio uniquement</string>
+    <string name="preview_audio_only_desc">Cet élément ne contient que des flux audio.</string>
+    <string name="preview_no_matching_formats">Aucun format ne correspond au filtre actuel.</string>
+    <string name="preview_mux_desc">Combine la vidéo et l\'audio. Enregistré dans Download/LinkLift.</string>
+    <string name="preview_selected">Sélectionné</string>
+    <string name="preview_hide_video">Masquer l\'aperçu vidéo (économiser les données)</string>
+    <string name="preview_unavailable_title">Aperçu indisponible</string>
+    <string name="preview_unavailable_desc">Cette source ne peut pas encore être prévisualisée.</string>
+    <string name="preview_play_video_preview">Lire l\'aperçu vidéo</string>
+    <string name="preview_audio_ready">Votre fichier audio est prêt à être prévisualisé et téléchargé.</string>
+    <string name="preview_save_location">Emplacement d\'enregistrement</string>
+    <string name="preview_change">Modifier</string>
+    <plurals name="preview_download_selected">
+        <item quantity="one">Télécharger %1$d élément sélectionné</item>
+        <item quantity="other">Télécharger %1$d éléments sélectionnés</item>
+    </plurals>
+    <plurals name="preview_video_qualities_count">
+        <item quantity="one">%1$d qualité</item>
+        <item quantity="other">%1$d qualités</item>
+    </plurals>
+    <plurals name="preview_audio_streams_count">
+        <item quantity="one">%1$d flux</item>
+        <item quantity="other">%1$d flux</item>
+    </plurals>
+
+      <!-- Batch Screen -->
+    <string name="batch_choose_folder">Choisir le dossier du lot</string>
+    <string name="batch_items_shown">Éléments affichés</string>
+    <string name="batch_total_available">Total disponible</string>
+    <string name="batch_selected">Sélectionnés</string>
+    <string name="batch_showing_first">Affichage des %1$d premiers éléments sur %2$d. Ouvrez le lien source pour télécharger le reste.</string>
+    <string name="batch_large_notice">Lot volumineux. Aucun élément sélectionné par défaut. Cochez ceux que vous souhaitez télécharger.</string>
+    <string name="batch_resolving_links">Résolution des liens…</string>
+    <string name="batch_complete">Lot terminé</string>
+    <string name="batch_format">Format</string>
+    <string name="batch_ask_every_time">Demander à chaque fois (appuyez pour définir)</string>
+    <string name="batch_video">Vidéo</string>
+    <string name="batch_change_quality">Modifier la qualité</string>
+    <string name="batch_change_audio_options">Modifier le format et la qualité audio</string>
+    <string name="batch_audio_only">Audio uniquement</string>
+    <string name="batch_queuing">Mise en file d\'attente des téléchargements…</string>
+    <string name="batch_select_items_to_download">Sélectionner les éléments à télécharger</string>
+    <string name="batch_stop">Arrêter le lot</string>
+    <string name="batch_cancel">Annuler</string>
+    <string name="batch_entries_count">Entrées (%1$d)</string>
+    <string name="batch_selected_count">%1$d sélectionné(s)</string>
+    <string name="batch_clear">Effacer</string>
+    <string name="batch_est_size">Taille est.</string>
+    <string name="batch_est_size_partial">Taille est. (partielle)</string>
+    <string name="batch_low_storage_title">Espace de stockage faible</string>
+    <string name="batch_low_storage_desc">Les éléments sélectionnés nécessitent environ %1$s, et seuls %2$s sont disponibles sur l\'appareil.</string>
+    <string name="batch_lower_quality">Réduire la qualité</string>
+    <string name="batch_switch_to_audio">Passer en audio</string>
+    <string name="batch_download_anyway">Télécharger quand même</string>
+    <string name="batch_number_items">Numéroter les fichiers dans l\'ordre (01, 02…)</string>
+    <string name="batch_use_playlist_subfolder">Enregistrer dans un dossier de playlist</string>
+    <plurals name="batch_download_selected">
+        <item quantity="one">Télécharger %1$d %2$s</item>
+        <item quantity="other">Télécharger %1$d %2$ss</item>
+    </plurals>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Paramètres</string>
+    <string name="settings_download_location">Emplacement de téléchargement</string>
+    <string name="settings_wifi_only">Télécharger uniquement en Wi-Fi</string>
+    <string name="settings_wifi_only_desc">Télécharger seulement lorsque l\'appareil est connecté au Wi-Fi.</string>
+    <string name="settings_notifications">Notifications de fin</string>
+    <string name="settings_notifications_desc">Afficher une notification lorsqu\'un téléchargement est terminé (autorisation requise sur Android 13+).</string>
+    <string name="settings_video_preview">Aperçu vidéo</string>
+    <string name="settings_video_preview_desc">Lire la vidéo directement dans l\'écran d\'aperçu. Désactivez cette option pour masquer le lecteur et afficher la miniature.</string>
+    <string name="settings_subtitles">Télécharger les sous-titres / paroles</string>
+    <string name="settings_subtitles_desc">Enregistrer les sous-titres et les paroles (.srt) avec les fichiers médias lorsqu\'ils sont disponibles.</string>
+    <string name="settings_thumbnails">Télécharger la miniature vidéo</string>
+    <string name="settings_thumbnails_desc">Enregistrer l\'image miniature de la vidéo (.jpg, .webp) avec les fichiers médias.</string>
+    <string name="settings_descriptions">Enregistrer la description vidéo</string>
+    <string name="settings_descriptions_desc">Enregistrer les détails et la description de la vidéo (.txt) avec les fichiers médias.</string>
+    <string name="settings_default_format_quality">Format et qualité par défaut</string>
+    <string name="settings_default_format_quality_desc">Préférences utilisées pour présélectionner les formats dans l\'aperçu. Vous pouvez toujours les modifier pour chaque lien.</string>
+    <string name="settings_target_video_quality">Qualité vidéo cible</string>
+    <string name="settings_preferred_video_codec">Codec vidéo et conteneur préférés</string>
+    <string name="settings_preferred_video_codec_desc">Lorsque plusieurs formats correspondent à votre résolution cible (ex. MP4 1080p vs WebM 1080p).</string>
+    <string name="settings_preferred_audio_codec">Codec audio et conteneur préférés</string>
+    <string name="settings_preferred_audio_codec_desc">Format de flux par défaut lors de l\'enregistrement de pistes audio uniquement.</string>
+    <string name="settings_target_audio_quality">Qualité audio cible</string>
+    <string name="settings_target_audio_quality_desc">Débit binaire / taille de fichier par défaut pour les téléchargements audio uniquement et la conversion MP3.</string>
+    <string name="audio_quality_best_label">Meilleure qualité</string>
+    <string name="audio_quality_best_desc">Toujours choisir le flux audio au débit binaire le plus élevé disponible.</string>
+    <string name="audio_quality_high_label">Élevée (192 kbps)</string>
+    <string name="audio_quality_high_desc">Cibler environ 192 kbps pour une qualité audio riche.</string>
+    <string name="audio_quality_medium_label">Moyenne (128 kbps)</string>
+    <string name="audio_quality_medium_desc">Cibler environ 128 kbps pour un bon équilibre entre qualité et taille.</string>
+    <string name="audio_quality_smallest_label">Fichier le plus léger</string>
+    <string name="audio_quality_smallest_desc">Optimiser pour un stockage minimal et le débit audio le plus bas.</string>
+    <string name="batch_audio_dialog_title">Format et qualité audio</string>
+    <string name="batch_audio_dialog_subtitle">Choisissez le format et le débit audio cibles pour cette playlist ou ce lot.</string>
+    <string name="batch_audio_dialog_format">Format</string>
+    <string name="batch_audio_dialog_quality">Qualité</string>
+    <string name="batch_audio_dialog_mp3_note">Le MP3 est réencodé à partir du flux audio source ; cela prend plus de temps et ne peut pas améliorer la qualité d\'origine.</string>
+    <string name="action_apply">Appliquer</string>
+    <string name="action_cancel">Annuler</string>
+    <string name="settings_file_exists">Si le fichier existe déjà</string>
+    <string name="settings_file_exists_desc">Action à effectuer lorsqu\'un fichier portant le même nom existe déjà dans le stockage.</string>
+    <string name="settings_playlist_limit">Limite d\'éléments par playlist</string>
+    <string name="settings_playlist_limit_desc">Nombre maximal d\'éléments à charger lors de l\'analyse de playlists ou de liens en lot.</string>
+    <string name="settings_number_playlist_items">Numéroter les fichiers de playlist</string>
+    <string name="settings_number_playlist_items_desc">Préfixer les noms de fichiers de playlist avec 01, 02, … pour conserver l\'ordre.</string>
+    <string name="settings_use_playlist_subfolder">Créer un sous-dossier de playlist</string>
+    <string name="settings_use_playlist_subfolder_desc">Enregistrer les téléchargements d\'une playlist dans un dossier portant son nom.</string>
+    <string name="settings_youtube_auth">Authentification YouTube et cookies</string>
+
+      <!-- Snackbar / toast messages from LinkLiftViewModel (#66) -->
+    <string name="msg_download_service_unavailable_now">Le service de téléchargement est indisponible sur cet appareil pour le moment.</string>
+    <string name="msg_press_back_again_to_exit">Appuyez à nouveau sur Retour pour quitter</string>
+    <string name="msg_wait_for_batch">Patientez jusqu\'à la fin du lot avant de revenir en arrière.</string>
+    <string name="msg_no_link_in_share">Aucun lien trouvé dans le contenu partagé.</string>
+    <string name="msg_received_links">%1$d liens reçus. Préparation du lot…</string>
+    <string name="msg_link_received">Lien reçu. Vérification en cours…</string>
+    <string name="msg_paste_a_link">Collez un lien pour continuer.</string>
+    <string name="msg_no_valid_links">Aucun lien valide trouvé dans ce que vous avez collé.</string>
+    <string name="msg_only_supported_links">Seuls les liens YouTube et Instagram sont pris en charge.</string>
+    <string name="batch_bulk_paste_label">Collage groupé</string>
+    <string name="msg_playlist_unreadable_check">Impossible de lire cette playlist. Vérifiez le lien et réessayez.</string>
+    <string name="msg_playlist_unreadable">Impossible de lire cette playlist.</string>
+    <string name="msg_analyze_failed">Impossible d\'analyser ce lien.</string>
+    <string name="yt_auth_reason_analyze">YouTube requiert une authentification ou des cookies de session pour analyser et télécharger cette vidéo sans blocage anti-robot.</string>
+    <string name="yt_auth_reason_playlist">L\'extraction de la playlist YouTube a été bloquée par la protection anti-robot. Connectez-vous à YouTube ou importez des cookies pour continuer.</string>
+    <string name="msg_analysis_cancelled">Analyse annulée.</string>
+    <string name="msg_analyze_before_download">Analysez un lien avant de télécharger.</string>
+    <string name="msg_refreshing_link">Actualisation du lien de téléchargement…</string>
+    <string name="msg_download_service_unavailable">Le service de téléchargement est indisponible sur cet appareil.</string>
+    <string name="msg_skipped_exists">Ignoré : %1$s existe déjà dans %2$s</string>
+    <string name="msg_download_queued">Téléchargement ajouté à la file dans %1$s</string>
+    <string name="msg_start_download_failed">Impossible de démarrer le téléchargement.</string>
+    <string name="format_mp3_audio">Audio MP3</string>
+    <string name="msg_no_playable_stream">Téléchargement impossible : aucun flux multimédia lisible trouvé.</string>
+    <string name="action_converting">Conversion</string>
+    <string name="action_merging">Fusion</string>
+    <string name="action_downloading">Téléchargement</string>
+    <string name="msg_action_saving_to">%1$s %2$s • enregistrement dans %3$s</string>
+    <string name="msg_select_at_least_one">Sélectionnez au moins un élément à télécharger.</string>
+    <string name="msg_start_all_failed">Impossible de démarrer tous les téléchargements.</string>
+    <string name="msg_batch_cancelled_after">Lot annulé après %1$d sur %2$d. Les téléchargements déjà mis en file continuent.</string>
+    <string name="msg_batch_cancelled">Lot annulé.</string>
+    <string name="msg_no_batch">Aucun lot prêt à être téléchargé.</string>
+    <string name="msg_batch_in_progress">Un téléchargement par lot est déjà en cours.</string>
+    <string name="batch_entry_skipped_exists">%1$s (existe déjà, ignoré)</string>
+    <string name="batch_summary_queued">%1$d sur %2$d en file</string>
+    <string name="batch_summary_skipped">" • %1$d ignoré(s) (existent déjà)"</string>
+    <string name="batch_summary_failed">" • %1$d échec(s)"</string>
+    <string name="batch_summary_saved_to">" • Enregistré dans %1$s"</string>
+    <string name="msg_skipped_item_exists">%1$s ignoré (existe déjà)</string>
+    <string name="download_item_n_of_m">%1$s • Élément %2$d sur %3$d</string>
+    <string name="msg_clipboard_empty">Le presse-papiers est vide</string>
+    <string name="msg_download_cancelled">Téléchargement annulé.</string>
+    <string name="msg_retry_no_source">Nouvelle tentative impossible : l\'URL source d\'origine est indisponible pour ce téléchargement.</string>
+    <string name="msg_retrying_download">Nouvelle tentative de téléchargement pour %1$s…</string>
+    <string name="msg_no_failed_to_retry">Aucun téléchargement échoué à relancer.</string>
+    <string name="msg_no_failed_selected">Aucun téléchargement échoué sélectionné.</string>
+    <string name="yt_auth_reason_download">YouTube requiert une authentification pour télécharger cette vidéo.</string>
+    <string name="msg_sign_in_to_retry">Connectez-vous à YouTube pour relancer ce téléchargement.</string>
+    <string name="msg_retry_no_playable_stream">Nouvelle tentative impossible : aucun flux multimédia lisible trouvé.</string>
+    <string name="yt_auth_reason_download_error">YouTube requiert une authentification pour télécharger cette vidéo : %1$s</string>
+    <string name="msg_no_media_streams">Aucun flux multimédia trouvé à télécharger.</string>
+    <string name="msg_download_restarted">Téléchargement relancé dans %1$s</string>
+    <string name="msg_download_service_unavailable_short">Service de téléchargement indisponible.</string>
+    <string name="msg_restart_failed">Échec du redémarrage du téléchargement.</string>
+    <string name="msg_cannot_regenerate">Ce fichier n\'est plus sur votre appareil et LinkLift ne dispose plus du lien d\'origine pour le régénérer.</string>
+    <string name="msg_cookies_import_failed">Échec de l\'importation des cookies : %1$s</string>
+    <string name="msg_cookies_save_failed">Échec de l\'enregistrement des cookies : %1$s</string>
+    <string name="msg_cookies_cleared">Cookies YouTube effacés.</string>
+    <string name="yt_auth_reason_default">Une authentification YouTube est requise pour accéder à ce flux ou le télécharger.</string>
+    <plurals name="batch_links_pasted">
+        <item quantity="one">%1$d lien collé</item>
+        <item quantity="other">%1$d liens collés</item>
+    </plurals>
+    <plurals name="msg_merging_items">
+        <item quantity="one">Fusion de %1$d élément • enregistrement dans %2$s</item>
+        <item quantity="other">Fusion de %1$d éléments • enregistrement dans %2$s</item>
+    </plurals>
+    <plurals name="msg_downloads_queued">
+        <item quantity="one">%1$d téléchargement ajouté à la file dans %2$s</item>
+        <item quantity="other">%1$d téléchargements ajoutés à la file dans %2$s</item>
+    </plurals>
+    <plurals name="msg_retrying_failed">
+        <item quantity="one">Nouvelle tentative pour %1$d téléchargement échoué…</item>
+        <item quantity="other">Nouvelle tentative pour %1$d téléchargements échoués…</item>
+    </plurals>
+    <plurals name="msg_deleted_files">
+        <item quantity="one">%1$d fichier supprimé du stockage.</item>
+        <item quantity="other">%1$d fichiers supprimés du stockage.</item>
+    </plurals>
+    <plurals name="msg_removed_tracked">
+        <item quantity="one">%1$d élément suivi retiré. Les fichiers restent dans %2$s.</item>
+        <item quantity="other">%1$d éléments suivis retirés. Les fichiers restent dans %2$s.</item>
+    </plurals>
+    <plurals name="msg_cookies_imported">
+        <item quantity="one">%1$d cookie importé avec succès !</item>
+        <item quantity="other">%1$d cookies importés avec succès !</item>
+    </plurals>
+    <plurals name="msg_cookies_saved">
+        <item quantity="one">%1$d cookie enregistré avec succès !</item>
+        <item quantity="other">%1$d cookies enregistrés avec succès !</item>
+    </plurals>
+
+    <!-- Download list status (#66) -->
+    <string name="download_untitled">Téléchargement %1$d</string>
+    <string name="download_status_pending">En attente d\'un réseau disponible</string>
+    <string name="download_status_running">Téléchargement en cours</string>
+    <string name="download_status_paused">Mis en pause par le système ou la politique réseau</string>
+    <string name="download_status_saved_to">Enregistré dans %1$s</string>
+    <string name="download_status_failed">Échec du téléchargement (motif %1$d)</string>
+
+    <!-- Merge service notifications (#66). Job error texts stay in English: tests assert them. -->
+    <string name="merge_channel_name">Fusion des téléchargements</string>
+    <string name="merge_channel_description">Progression en cours lorsque LinkLift combine la vidéo et l\'audio (1080p+). S\'affiche tant que le téléchargement au premier plan est actif.</string>
+    <string name="merge_state_starting">Démarrage</string>
+    <string name="merge_state_downloading_video">Téléchargement de la vidéo</string>
+    <string name="merge_state_downloading_audio">Téléchargement de l\'audio</string>
+    <string name="merge_state_combining">Assemblage des pistes</string>
+    <string name="merge_state_converting_mp3">Conversion en MP3</string>
+    <string name="merge_state_saved">Enregistré</string>
+    <string name="merge_state_failed">Échec</string>
+    <string name="merge_state_cancelled">Annulé</string>
+    <string name="merge_failure_notification_title">Impossible de terminer le téléchargement</string>
+    <string name="merge_error_not_enough_storage">Espace libre insuffisant : environ %1$s nécessaires, %2$s disponibles.</string>
+    <!-- Active queue UI (#108) -->
+    <string name="downloads_tab_all">Tout (%1$d)</string>
+    <string name="downloads_tab_queue">File</string>
+    <string name="downloads_tab_queue_count">File (%1$d)</string>
+    <string name="downloads_tab_completed">Terminés (%1$d)</string>
+    <string name="downloads_tab_failed">Échecs (%1$d)</string>
+    <string name="downloads_header_tracked">Éléments suivis</string>
+    <string name="downloads_header_queue">File active</string>
+    <string name="downloads_header_completed">Terminés</string>
+    <string name="downloads_header_failed">Échecs</string>
+    <string name="downloads_header_history">Historique</string>
+    <string name="downloads_queue_summary">%1$d actif(s) · %2$d en file</string>
+    <string name="downloads_queue_summary_with_paused">%1$d actif(s) · %2$d en pause · %3$d en file</string>
+    <string name="downloads_queue_empty_title">La file est vide</string>
+    <string name="downloads_queue_empty_subtitle">Les téléchargements actifs et en attente apparaîtront ici selon leur ordre dans la file.</string>
+    <string name="downloads_cancel_queued">Annuler la file (%1$d)</string>
+    <string name="downloads_cancel_queued_title">Annuler les téléchargements en file ?</string>
+    <plurals name="downloads_cancel_queued_message">
+        <item quantity="one">Annuler %1$d téléchargement en attente dans la file ?</item>
+        <item quantity="other">Annuler %1$d téléchargements en attente dans la file ?</item>
+    </plurals>
+    <string name="downloads_cancel_queued_confirm">Annuler la file</string>
+    <string name="downloads_keep_queued">Conserver</string>
+    <string name="downloads_chip_queue_label">File</string>
+    <string name="downloads_chip_queue_position">#%1$d</string>
+    <plurals name="downloads_item_count">
+        <item quantity="one">%1$d élément</item>
+        <item quantity="other">%1$d éléments</item>
+    </plurals>
+    <plurals name="msg_batch_queuing_items">
+        <item quantity="one">Résolution et ajout de %1$d élément à la file dans %2$s…</item>
+        <item quantity="other">Résolution et ajout de %1$d éléments à la file dans %2$s…</item>
+    </plurals>
+    <string name="downloads_resolving_batch">Résolution du lot (%1$d/%2$d)</string>
+    <string name="downloads_cancel_batch">Annuler le lot</string>
+</resources>
+
 
