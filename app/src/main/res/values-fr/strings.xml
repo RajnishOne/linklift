@@ -166,8 +166,8 @@
     <string name="batch_number_items">Numéroter les fichiers dans l\'ordre (01, 02…)</string>
     <string name="batch_use_playlist_subfolder">Enregistrer dans un dossier de playlist</string>
     <plurals name="batch_download_selected">
-        <item quantity="one">Télécharger %1$d %2$s</item>
-        <item quantity="other">Télécharger %1$d %2$ss</item>
+        <item quantity="one">Télécharger la sélection (%1$d)</item>
+        <item quantity="other">Télécharger la sélection (%1$d)</item>
     </plurals>
 
     <!-- Settings Screen -->
