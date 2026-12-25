@@ -1,0 +1,5 @@
+- New: French translation (thanks Mickael81)
+- New: Downloads tabs with an active queue, queue positions and "Cancel queued"
+- Faster playlist and bulk link queuing
+- Fixed Instagram share links failing to open
+- Fixed button rows getting cut off on small screens
