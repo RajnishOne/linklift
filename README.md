@@ -184,6 +184,13 @@ Contributions are welcome! Please feel free to open an issue or submit a pull re
 4. Push to the branch (`git push origin feature/amazing-feature`).
 5. Open a Pull Request.
 
+### Contributors
+
+Thanks to everyone who has contributed to LinkLift:
+
+- [@RajnishOne](https://github.com/RajnishOne): creator and maintainer
+- [@Mickael81](https://github.com/Mickael81): French translation
+
 ---
 
 ## 📄 License
