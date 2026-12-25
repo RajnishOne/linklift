@@ -191,9 +191,16 @@ Builds:
     submodules: true
     gradle:
       - yes
+  - versionName: '2.32'
+    versionCode: 42
+    commit: v2.32
+    subdir: app
+    submodules: true
+    gradle:
+      - yes
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: '2.31'
-CurrentVersionCode: 41
+CurrentVersion: '2.32'
+CurrentVersionCode: 42
 
