@@ -313,6 +313,23 @@ internal fun getAvailableDownloadStorageBytes(context: Context): Long? {
 }
 
 private const val MAX_SUBFOLDER_LENGTH = 80
+private val PLAYLIST_NUMBER_PREFIX_REGEX = Regex("""^(\d{2,})(?:\s*-\s*|$)""")
+
+internal fun extractPlaylistNumberPrefix(nameOrTitle: String?): String? {
+    if (nameOrTitle.isNullOrBlank()) return null
+    return PLAYLIST_NUMBER_PREFIX_REGEX.find(nameOrTitle.trim())?.groupValues?.get(1)
+}
+
+internal fun applyPlaylistNumberPrefix(
+    title: String,
+    prefix: String?,
+): String? {
+    if (prefix.isNullOrBlank()) return null
+    val cleanTitle = title.trim()
+    if (cleanTitle.isBlank()) return prefix
+    if (extractPlaylistNumberPrefix(cleanTitle) == prefix) return cleanTitle
+    return "$prefix - $cleanTitle"
+}
 
 internal fun formatPlaylistEntryNumberPrefix(
     zeroBasedIndex: Int,

@@ -1,7 +1,9 @@
 package com.rjnsdev.linklift.app
 
+import com.rjnsdev.linklift.app.util.applyPlaylistNumberPrefix
 import com.rjnsdev.linklift.app.util.buildEffectiveBatchSubfolder
 import com.rjnsdev.linklift.app.util.buildPlaylistItemFileTitle
+import com.rjnsdev.linklift.app.util.extractPlaylistNumberPrefix
 import com.rjnsdev.linklift.app.util.formatPlaylistEntryNumberPrefix
 import com.rjnsdev.linklift.app.util.sanitizePlaylistFolderSegment
 import com.rjnsdev.linklift.engine.model.MediaKind
@@ -188,5 +190,24 @@ class PlaylistNumberingAndSubfolderTest {
         val defaults = UserPreferences()
         assertFalse(defaults.numberPlaylistItems)
         assertTrue(defaults.usePlaylistSubfolder)
+    }
+
+    @Test
+    fun extractPlaylistNumberPrefix_detectsNumberedTitlesAndFilenames() {
+        assertEquals("001", extractPlaylistNumberPrefix("001 - Lecture"))
+        assertEquals("012", extractPlaylistNumberPrefix("012 - Lecture.mp4"))
+        assertEquals("007", extractPlaylistNumberPrefix("007"))
+        assertEquals(null, extractPlaylistNumberPrefix("Regular Video Title"))
+        assertEquals(null, extractPlaylistNumberPrefix("7 - Single Digit"))
+        assertEquals(null, extractPlaylistNumberPrefix(null))
+    }
+
+    @Test
+    fun applyPlaylistNumberPrefix_preservesPrefixOnRetryWithoutDuplicating() {
+        assertEquals("001 - Lecture", applyPlaylistNumberPrefix("Lecture", "001"))
+        assertEquals("001 - 2024 - Year in Review", applyPlaylistNumberPrefix("2024 - Year in Review", "001"))
+        assertEquals("2024 - Year in Review", applyPlaylistNumberPrefix("2024 - Year in Review", "2024"))
+        assertEquals("007", applyPlaylistNumberPrefix("   ", "007"))
+        assertEquals(null, applyPlaylistNumberPrefix("Lecture", null))
     }
 }
