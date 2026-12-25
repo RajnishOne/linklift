@@ -42,11 +42,11 @@
     <string name="dialog_file_deleted_title">Fichier supprimé</string>
     <string name="dialog_file_deleted_reanalyze">Réanalyser</string>
     <plurals name="dialog_delete_title">
-        <item quantity="one">Supprimer 1 téléchargement ?</item>
+        <item quantity="one">Supprimer %1$d téléchargement ?</item>
         <item quantity="other">Supprimer %1$d téléchargements ?</item>
     </plurals>
     <plurals name="dialog_delete_message">
-        <item quantity="one">Voulez-vous vraiment retirer ce téléchargement ?</item>
+        <item quantity="one">Voulez-vous vraiment retirer %1$d téléchargement ?</item>
         <item quantity="other">Voulez-vous vraiment retirer ces %1$d téléchargements ?</item>
     </plurals>
     <string name="dialog_delete_from_storage">Supprimer les fichiers de l\'appareil</string>
