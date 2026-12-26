@@ -23,8 +23,10 @@ import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rjnsdev.linklift.app.util.CookieHelper
+import com.rjnsdev.linklift.app.util.applyPlaylistNumberPrefix
 import com.rjnsdev.linklift.app.util.buildEffectiveBatchSubfolder
 import com.rjnsdev.linklift.app.util.buildPlaylistItemFileTitle
+import com.rjnsdev.linklift.app.util.extractPlaylistNumberPrefix
 import com.rjnsdev.linklift.app.util.chooseAudioFormatForQuality
 import com.rjnsdev.linklift.app.util.chooseAudioOnlyFormat
 import com.rjnsdev.linklift.app.util.planBatchOutput
@@ -1491,6 +1493,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             mimeType = selected.mimeType,
         )
         return item.copy(
+            title = titleOverride?.takeIf { it.isNotBlank() } ?: item.title,
             resolvedUrl = selected.mediaUrl,
             mimeType = selected.mimeType,
             kind = selected.kind,
@@ -1850,6 +1853,21 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             val primary = previewResult.items.firstOrNull()
                 ?: throw IllegalArgumentException(str(R.string.msg_no_media_streams))
 
+            // Older system downloads carry the number only in the file name, not in the title.
+            val previousNumberedName = sequenceOf(
+                download.title,
+                (download.id as? DownloadId.Merge)
+                    ?.let { MergeJobStore.snapshot()[it.jobId]?.outputFileName?.substringBeforeLast('.') },
+                download.localUri
+                    ?.let { android.net.Uri.decode(it) }
+                    ?.substringAfterLast('/')
+                    ?.substringBeforeLast('.'),
+            ).firstOrNull { extractPlaylistNumberPrefix(it) != null }
+            val preservedTitleOverride = applyPlaylistNumberPrefix(
+                title = primary.title,
+                previousName = previousNumberedName,
+            )
+
             val preferAudioOnly = download.kind == MediaKind.Audio
             val preset = if (preferAudioOnly) {
                 uiState.value.settings.preferredQuality
@@ -1901,6 +1919,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                     format = format,
                     subfolder = resolvedSubfolder,
                     isPriority = true,
+                    outputTitleOverride = preservedTitleOverride,
                 )
                 _uiState.update {
                     it.copy(
@@ -1909,7 +1928,11 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
             } else {
-                val resolved = resolveItemForDownload(primary, chosen?.formatId)
+                val resolved = resolveItemForDownload(
+                    item = primary,
+                    formatId = chosen?.formatId,
+                    titleOverride = preservedTitleOverride,
+                )
                 val directUrl = resolved.resolvedUrl.ifBlank { chosen?.mediaUrl.orEmpty() }
                 if (directUrl.isBlank()) {
                     reportRetryWithoutPlayableStream(sourceUrl, download, resolvedSubfolder)

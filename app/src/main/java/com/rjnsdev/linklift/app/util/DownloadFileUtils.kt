@@ -313,6 +313,33 @@ internal fun getAvailableDownloadStorageBytes(context: Context): Long? {
 }
 
 private const val MAX_SUBFOLDER_LENGTH = 80
+/** Matches only what [buildPlaylistItemFileTitle] writes, so "10-minute workout" is not a number. */
+private val PLAYLIST_NUMBER_PREFIX_REGEX = Regex("""^(\d{3,})(?: - |$)""")
+
+internal fun extractPlaylistNumberPrefix(nameOrTitle: String?): String? {
+    if (nameOrTitle.isNullOrBlank()) return null
+    return PLAYLIST_NUMBER_PREFIX_REGEX.find(nameOrTitle.trim())?.groupValues?.get(1)
+}
+
+/**
+ * Title for a retried download: [title] with the playlist number of [previousName] (the failed
+ * download's title, or its file name without extension). Null when [previousName] has no number.
+ */
+internal fun applyPlaylistNumberPrefix(
+    title: String,
+    previousName: String?,
+): String? {
+    val prefix = extractPlaylistNumberPrefix(previousName) ?: return null
+    val cleanPrevious = previousName.orEmpty().trim()
+    val cleanTitle = title.trim()
+    if (cleanTitle.isBlank()) return cleanPrevious
+    // The number can belong to the video's own title ("2024 - Recap"). It was added by us only if
+    // the previous name repeats it ("001 - 001 - Intro").
+    val previousRemainder = cleanPrevious.removePrefix(prefix).removePrefix(" - ")
+    val numberIsFromTitle = extractPlaylistNumberPrefix(cleanTitle) == prefix &&
+        extractPlaylistNumberPrefix(previousRemainder) != prefix
+    return if (numberIsFromTitle) cleanTitle else "$prefix - $cleanTitle"
+}
 
 internal fun formatPlaylistEntryNumberPrefix(
     zeroBasedIndex: Int,
