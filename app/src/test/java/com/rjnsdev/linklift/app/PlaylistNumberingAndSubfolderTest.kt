@@ -198,16 +198,36 @@ class PlaylistNumberingAndSubfolderTest {
         assertEquals("012", extractPlaylistNumberPrefix("012 - Lecture.mp4"))
         assertEquals("007", extractPlaylistNumberPrefix("007"))
         assertEquals(null, extractPlaylistNumberPrefix("Regular Video Title"))
+        assertEquals("1000", extractPlaylistNumberPrefix("1000 - Lecture"))
         assertEquals(null, extractPlaylistNumberPrefix("7 - Single Digit"))
+        assertEquals(null, extractPlaylistNumberPrefix("10-minute workout"))
+        assertEquals(null, extractPlaylistNumberPrefix("365-day challenge"))
         assertEquals(null, extractPlaylistNumberPrefix(null))
     }
 
     @Test
     fun applyPlaylistNumberPrefix_preservesPrefixOnRetryWithoutDuplicating() {
-        assertEquals("001 - Lecture", applyPlaylistNumberPrefix("Lecture", "001"))
-        assertEquals("001 - 2024 - Year in Review", applyPlaylistNumberPrefix("2024 - Year in Review", "001"))
-        assertEquals("2024 - Year in Review", applyPlaylistNumberPrefix("2024 - Year in Review", "2024"))
-        assertEquals("007", applyPlaylistNumberPrefix("   ", "007"))
+        assertEquals("001 - Lecture", applyPlaylistNumberPrefix("Lecture", "001 - Lecture"))
+        assertEquals(
+            "001 - 2024 - Year in Review",
+            applyPlaylistNumberPrefix("2024 - Year in Review", "001 - 2024 - Year in Review"),
+        )
+        assertEquals("001 - New title", applyPlaylistNumberPrefix("New title", "001 - Old title"))
+        assertEquals(null, applyPlaylistNumberPrefix("Lecture", "Lecture"))
         assertEquals(null, applyPlaylistNumberPrefix("Lecture", null))
+    }
+
+    @Test
+    fun applyPlaylistNumberPrefix_numberInVideoTitle() {
+        // Not a numbered playlist item: the number is part of the video's own title.
+        assertEquals("2024 - Year in Review", applyPlaylistNumberPrefix("2024 - Year in Review", "2024 - Year in Review"))
+        // Playlist item 1 whose own title also starts with "001 - ".
+        assertEquals("001 - 001 - Intro", applyPlaylistNumberPrefix("001 - Intro", "001 - 001 - Intro"))
+    }
+
+    @Test
+    fun applyPlaylistNumberPrefix_blankTitleKeepsPreviousName() {
+        assertEquals("007 - Lecture", applyPlaylistNumberPrefix("   ", "007 - Lecture"))
+        assertEquals("007", applyPlaylistNumberPrefix("", "007"))
     }
 }

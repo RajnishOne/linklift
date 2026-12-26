@@ -1853,18 +1853,19 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             val primary = previewResult.items.firstOrNull()
                 ?: throw IllegalArgumentException(str(R.string.msg_no_media_streams))
 
-            val existingPrefix = extractPlaylistNumberPrefix(download.title)
-                ?: (download.id as? DownloadId.Merge)?.let { id ->
-                    extractPlaylistNumberPrefix(MergeJobStore.snapshot()[id.jobId]?.outputFileName)
-                }
-                ?: extractPlaylistNumberPrefix(
-                    download.localUri?.substringAfterLast('/')?.let {
-                        runCatching { android.net.Uri.decode(it) }.getOrNull()
-                    }
-                )
+            // Older system downloads carry the number only in the file name, not in the title.
+            val previousNumberedName = sequenceOf(
+                download.title,
+                (download.id as? DownloadId.Merge)
+                    ?.let { MergeJobStore.snapshot()[it.jobId]?.outputFileName?.substringBeforeLast('.') },
+                download.localUri
+                    ?.let { android.net.Uri.decode(it) }
+                    ?.substringAfterLast('/')
+                    ?.substringBeforeLast('.'),
+            ).firstOrNull { extractPlaylistNumberPrefix(it) != null }
             val preservedTitleOverride = applyPlaylistNumberPrefix(
                 title = primary.title,
-                prefix = existingPrefix,
+                previousName = previousNumberedName,
             )
 
             val preferAudioOnly = download.kind == MediaKind.Audio
