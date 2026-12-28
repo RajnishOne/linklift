@@ -1,0 +1,2 @@
+- YouTube downloads that stop with "HTTP 403" now get a new link and continue automatically, in the quality you chose
+- YouTube links that expire while waiting in a long queue are renewed too
