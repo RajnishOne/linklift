@@ -1,0 +1,5 @@
+- Fixed some YouTube HDR videos failing with "No video track in downloaded stream"
+- Retrying a failed download now keeps the quality you chose
+- Retrying a playlist item keeps its number
+- The YouTube sign-in prompt only appears when signing in can help
+- Merged videos that can't be finalized are now shown as failed instead of completed
