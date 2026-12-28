@@ -192,6 +192,7 @@ internal fun LinkLiftRoot(
                             onClearItemSelection = viewModel::clearCarouselSelection,
                             onSelectTargetSubfolder = viewModel::setTargetSubfolder,
                             onCreateSubfolder = viewModel::addCustomSubfolder,
+                            onRetryLimited = viewModel::retryLimitedPreview,
                         )
                         AppScreen.Batch -> BatchScreen(
                             uiState = uiState,
