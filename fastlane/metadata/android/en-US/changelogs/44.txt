@@ -1,0 +1,4 @@
+- Fixed YouTube videos sometimes offering only one low quality, also when signed in
+- The normal version of HDR videos is now listed, usually much smaller. HDR is a separate, labelled option
+- Quality presets now pick the normal version over HDR
+- If YouTube only offers a basic quality, LinkLift says so and lets you try again
