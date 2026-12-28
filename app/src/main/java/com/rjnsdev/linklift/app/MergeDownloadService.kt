@@ -1,5 +1,7 @@
 package com.rjnsdev.linklift.app
 
+import com.rjnsdev.linklift.app.data.AnalysisRepository
+import com.rjnsdev.linklift.app.util.YouTubeLinkRefresher
 import com.rjnsdev.linklift.engine.download.*
 
 import com.rjnsdev.linklift.engine.model.*
@@ -218,6 +220,7 @@ class MergeDownloadService : Service() {
     private var activeWorkerCount = 0
     private val publisher by lazy { DownloadPublisher(applicationContext, LinkLiftDownloadFolder) }
     private val downloader by lazy { MediaDownloader() }
+    private val analysis by lazy { AnalysisRepository(applicationContext) }
 
     private val notificationManager by lazy {
         getSystemService(NOTIFICATION_SERVICE) as NotificationManager
@@ -586,6 +589,14 @@ class MergeDownloadService : Service() {
                 updateState(jobId) { it.copy(state = MergeJobState.DownloadingAudio) }
             }
 
+            val linkRefresher = YouTubeLinkRefresher(
+                request = request,
+                onAnalysisFailed = { android.util.Log.w("MergeDownloadService", "Couldn't get a new link for $jobId", it) },
+                resolve = {
+                    android.util.Log.i("MergeDownloadService", "Link rejected, getting a new one for $jobId")
+                    analysis.resolve(it)
+                },
+            )
             coroutineScope {
                 val videoTask = if (hasVideo) {
                     async {
@@ -594,6 +605,7 @@ class MergeDownloadService : Service() {
                             headers = videoHeaders,
                             target = videoTemp,
                             expectedSize = videoSize.takeIf { it > 0L },
+                            refreshSource = linkRefresher::videoSource,
                         ) { bytes, total ->
                             updateState(jobId) {
                                 it.copy(
@@ -613,6 +625,7 @@ class MergeDownloadService : Service() {
                             headers = audioHeaders,
                             target = audioTemp,
                             expectedSize = audioSize.takeIf { it > 0L },
+                            refreshSource = linkRefresher::audioSource,
                         ) { bytes, total ->
                             updateState(jobId) { record ->
                                 val nextState = if (record.state == MergeJobState.DownloadingVideo) {
