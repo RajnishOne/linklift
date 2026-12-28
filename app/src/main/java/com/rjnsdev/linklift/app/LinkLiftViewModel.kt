@@ -80,6 +80,10 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
     private val downloadRepository = DownloadRepository(appContext) { defaultDownloadLocation(it) }
 
     private var analysisJob: Job? = null
+
+    /** The running analysis was started by [retryLimitedPreview]. */
+    @Volatile
+    private var isRetryingPreview = false
     /** Active batch-download coroutine that walks the selected playlist/bulk entries. */
     private var batchProcessingJob: Job? = null
     private val mergeJobCounter = AtomicLong(0L)
@@ -442,6 +446,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
 
     private fun resolveAsPlaylist(rawUrl: String) {
         analysisJob?.cancel()
+        isRetryingPreview = false
         analysisJob = viewModelScope.launch(Dispatchers.IO) {
             val startedAt = SystemClock.elapsedRealtime()
             _uiState.update {
@@ -555,7 +560,16 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun analyzeLink(rawUrl: String) {
+    /**
+     * "Try again" on a preview that only got a basic quality (#119). The current preview stays
+     * available: a failed or cancelled attempt returns to it instead of losing it.
+     */
+    fun retryLimitedPreview() {
+        val preview = _uiState.value.preview ?: return
+        analyzeLink(rawUrl = preview.sourceUrl, isPreviewRetry = true)
+    }
+
+    private fun analyzeLink(rawUrl: String, isPreviewRetry: Boolean = false) {
         if (!isSupportedMediaUrl(rawUrl)) {
             _uiState.update {
                 it.copy(
@@ -567,6 +581,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         }
 
         analysisJob?.cancel()
+        isRetryingPreview = isPreviewRetry
         analysisJob = viewModelScope.launch(Dispatchers.IO) {
             val startedAt = SystemClock.elapsedRealtime()
             _uiState.update {
@@ -607,7 +622,7 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                         batch = null,
                         selectedBatchIndices = emptySet(),
                         batchProgress = null,
-                        targetSubfolder = current.settings.downloadSubfolder,
+                        targetSubfolder = if (isPreviewRetry) current.targetSubfolder else current.settings.downloadSubfolder,
                         analysisLatencyMs = latency,
                     )
                 }
@@ -616,11 +631,11 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             } catch (error: Throwable) {
                 val needsYouTubeAuth = isYouTubeSignInNeeded(rawUrl, error.message)
 
-                val targetScreen = navigator.pop()
+                val targetScreen = if (isPreviewRetry) AppScreen.Preview else navigator.pop()
                 _uiState.update {
                     it.copy(
                         currentScreen = targetScreen,
-                        preview = null,
+                        preview = if (isPreviewRetry) it.preview else null,
                         analysisLatencyMs = null,
                         message = error.message ?: str(R.string.msg_analyze_failed),
                         showYouTubeAuthPrompt = needsYouTubeAuth,
@@ -644,11 +659,13 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
         val job = analysisJob
         analysisJob = null
         job?.cancel()
-        val targetScreen = navigator.pop()
+        val returnToPreview = isRetryingPreview && _uiState.value.preview != null
+        isRetryingPreview = false
+        val targetScreen = if (returnToPreview) AppScreen.Preview else navigator.pop()
         _uiState.update {
             it.copy(
                 currentScreen = targetScreen,
-                preview = null,
+                preview = if (returnToPreview) it.preview else null,
                 analysisStartedAt = null,
                 analysisLatencyMs = null,
                 message = str(R.string.msg_analysis_cancelled),

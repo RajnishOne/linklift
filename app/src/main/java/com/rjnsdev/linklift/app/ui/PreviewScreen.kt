@@ -107,6 +107,7 @@ internal fun PreviewScreen(
     onClearItemSelection: () -> Unit,
     onSelectTargetSubfolder: (String) -> Unit,
     onCreateSubfolder: (String) -> Unit,
+    onRetryLimited: () -> Unit,
 ) {
     val preview = uiState.preview ?: return
     var showFolderDialog by remember { mutableStateOf(false) }
@@ -275,6 +276,10 @@ internal fun PreviewScreen(
             }
         }
 
+        if (preview.limitedFormats) {
+            item { LimitedFormatsCard(onRetry = onRetryLimited) }
+        }
+
         item {
             FormatPickerCard(
                 preview = preview,
@@ -357,6 +362,28 @@ internal fun PreviewScreen(
                         }
                     )
                 }
+            }
+        }
+    }
+}
+
+/** Shown when YouTube only offered a basic quality, so it doesn't look like that's all there is (#119). */
+@Composable
+internal fun LimitedFormatsCard(onRetry: () -> Unit) {
+    NeonCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.preview_limited_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+            )
+            Text(
+                text = stringResource(R.string.preview_limited_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = LinkLiftTextSecondary,
+            )
+            OutlinedButton(onClick = onRetry) {
+                Text(stringResource(R.string.preview_limited_retry))
             }
         }
     }

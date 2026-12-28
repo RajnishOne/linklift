@@ -106,6 +106,9 @@
     <string name="preview_format">Format</string>
     <string name="preview_direct_link_desc">Lien direct. LinkLift enregistrera le fichier original.</string>
     <string name="preview_single_quality_desc">Cette source ne propose qu\'une seule qualité.</string>
+    <string name="preview_limited_title">Seule une qualité de base est disponible pour le moment</string>
+    <string name="preview_limited_desc">YouTube n\'a pas fourni les qualités supérieures de cette vidéo. C\'est souvent temporaire. Réessayez ou changez de réseau.</string>
+    <string name="preview_limited_retry">Réessayer</string>
     <string name="preview_choose_stream">Choisissez une résolution ou un flux audio.</string>
     <string name="preview_video">Vidéo</string>
     <string name="preview_audio">Audio</string>
