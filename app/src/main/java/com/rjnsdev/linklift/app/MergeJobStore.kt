@@ -49,6 +49,9 @@ data class MergeJobRecord(
     val updatedAt: Long,
     val mimeType: String,
     val subfolder: String? = null,
+    /** The format the user picked, so a retry keeps it (#119). Null for jobs saved before v3 of the database. */
+    val formatId: String? = null,
+    val videoHeight: Int? = null,
 ) {
     val totalBytes: Long? get() {
         val v = videoTotal.takeIf { it > 0L }

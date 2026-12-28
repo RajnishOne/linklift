@@ -9,7 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.rjnsdev.linklift.app.util.extractSubfolderFromUriString
-import com.rjnsdev.linklift.engine.util.isYouTubeUrl
+import com.rjnsdev.linklift.app.util.needsYouTubeSignIn
 
 class DownloadRetryTest {
 
@@ -47,10 +47,7 @@ class DownloadRetryTest {
             updatedAt = System.currentTimeMillis(),
         )
 
-        val isYouTubeOrAuth = failedYtEntry.sourceUrl?.let { isYouTubeUrl(it) } == true ||
-            failedYtEntry.description.contains("YouTube", ignoreCase = true) ||
-            failedYtEntry.description.contains("403") ||
-            failedYtEntry.description.contains("auth", ignoreCase = true)
+        val isYouTubeOrAuth = needsYouTubeSignIn(failedYtEntry, hasCookies = false)
 
         assertTrue("Expected YouTube auth requirement detected", isYouTubeOrAuth)
     }
@@ -73,10 +70,7 @@ class DownloadRetryTest {
             updatedAt = System.currentTimeMillis(),
         )
 
-        val isYouTubeOrAuth = failedGenericEntry.sourceUrl?.let { isYouTubeUrl(it) } == true ||
-            failedGenericEntry.description.contains("YouTube", ignoreCase = true) ||
-            failedGenericEntry.description.contains("403") ||
-            failedGenericEntry.description.contains("auth", ignoreCase = true)
+        val isYouTubeOrAuth = needsYouTubeSignIn(failedGenericEntry, hasCookies = false)
 
         assertFalse("Generic timeout should not require YouTube auth", isYouTubeOrAuth)
     }
@@ -242,5 +236,38 @@ class DownloadRetryTest {
         val isGenericYt = isYouTubeUrl(genericSource)
         val shouldPromptGeneric = isGenericYt && !hasCookies
         assertFalse("Should not prompt YouTube auth for generic source with empty URLs", shouldPromptGeneric)
+    }
+
+    @Test
+    fun signInIsOfferedOnlyForAuthFailures() {
+        fun failed(error: String) = DownloadEntry(
+            id = 3L, title = "Video", description = "1350p MP4 • $error", mimeType = "video/mp4",
+            kind = MediaKind.Video, state = DownloadState.Failed, progress = 0f, downloadedBytes = 0L,
+            totalBytes = null, localUri = null, sourceUrl = "https://www.youtube.com/watch?v=WCtJ_EZQQBM",
+            updatedAt = 0L,
+        )
+        val forbidden = failed("HTTP 403 (GoogleVideo stream forbidden)")
+        assertTrue(needsYouTubeSignIn(forbidden, hasCookies = false))
+        assertFalse("Already signed in", needsYouTubeSignIn(forbidden, hasCookies = true))
+        assertTrue(needsYouTubeSignIn(failed("Sign in to confirm you're not a bot"), hasCookies = true))
+        assertFalse(needsYouTubeSignIn(failed("Connection timed out"), hasCookies = false))
+        assertFalse(needsYouTubeSignIn(failed(MergeJobStore.ERROR_DOWNLOAD_INTERRUPTED), hasCookies = false))
+    }
+
+    private fun video(id: String, height: Int, ext: String = "mp4") = MediaFormat(
+        formatId = id, label = "${height}p", mediaUrl = "https://example.com/$id", mimeType = "video/$ext",
+        kind = MediaKind.Video, ext = ext, height = height, width = null, fps = 30, abr = null, tbr = 1000,
+        fileSizeBytes = null, fileSizeApprox = false, isAudioOnly = false, isProgressive = false,
+    )
+
+    @Test
+    fun retryKeepsTheOriginalQuality() {
+        val formats = listOf(video("a", 720), video("b", 1350), video("b2", 1350, "webm"), video("c", 4048))
+        assertEquals("b2", chooseFormatForRetry(formats, "b2", 1350)?.formatId)
+        assertEquals("b", chooseFormatForRetry(formats, "gone", 1350)?.formatId)
+        assertEquals("a", chooseFormatForRetry(formats, "gone", 1080)?.formatId)
+        assertEquals("a", chooseFormatForRetry(formats, "gone", 480)?.formatId)
+        assertEquals("Same id, different quality", "b", chooseFormatForRetry(formats, "c", 1350)?.formatId)
+        assertEquals("Nothing recorded: caller uses the preset", null, chooseFormatForRetry(formats, null, null))
     }
 }
