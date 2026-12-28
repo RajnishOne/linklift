@@ -76,6 +76,8 @@ internal class MergeJobTable(private val database: LinkLiftDatabase) {
         put(UPDATED_AT, updatedAt)
         put(MIME_TYPE, mimeType)
         put(SUBFOLDER, subfolder)
+        put(FORMAT_ID, formatId)
+        put(VIDEO_HEIGHT, videoHeight)
     }
 
     private fun Cursor.toRecord(): MergeJobRecord {
@@ -97,6 +99,8 @@ internal class MergeJobTable(private val database: LinkLiftDatabase) {
             updatedAt = long(UPDATED_AT),
             mimeType = str(MIME_TYPE).orEmpty().ifBlank { "video/mp4" },
             subfolder = str(SUBFOLDER),
+            formatId = str(FORMAT_ID),
+            videoHeight = getColumnIndexOrThrow(VIDEO_HEIGHT).let { if (isNull(it)) null else getInt(it) },
         )
     }
 
@@ -117,5 +121,7 @@ internal class MergeJobTable(private val database: LinkLiftDatabase) {
         const val UPDATED_AT = "updated_at"
         const val MIME_TYPE = "mime_type"
         const val SUBFOLDER = "subfolder"
+        const val FORMAT_ID = "format_id"
+        const val VIDEO_HEIGHT = "video_height"
     }
 }

@@ -106,6 +106,8 @@ class MergeDownloadService : Service() {
                     updatedAt = System.currentTimeMillis(),
                     mimeType = request.mimeType.ifBlank { "video/mp4" },
                     subfolder = sanitizeSubfolder(request.subfolder).takeIf { it.isNotBlank() },
+                    formatId = request.formatId,
+                    videoHeight = request.videoHeight,
                 )
                 MergeJobStore.upsert(failedRecord, context)
                 return
@@ -165,6 +167,8 @@ class MergeDownloadService : Service() {
                         updatedAt = System.currentTimeMillis(),
                         mimeType = request.mimeType,
                         subfolder = sanitizeSubfolder(request.subfolder).takeIf { it.isNotBlank() },
+                        formatId = request.formatId,
+                        videoHeight = request.videoHeight,
                     ),
                     context,
                 )
@@ -346,6 +350,8 @@ class MergeDownloadService : Service() {
                 updatedAt = System.currentTimeMillis(),
                 mimeType = request.mimeType,
                 subfolder = request.subfolder,
+                formatId = request.formatId,
+                videoHeight = request.videoHeight,
             )
             MergeJobStore.upsert(failedRecord, runCatching { applicationContext }.getOrNull())
             val activeRecord = MergeJobStore.snapshot().values.firstOrNull { it.state in ACTIVE_STATES }
@@ -374,6 +380,8 @@ class MergeDownloadService : Service() {
             updatedAt = System.currentTimeMillis(),
             mimeType = request.mimeType,
             subfolder = request.subfolder,
+            formatId = request.formatId,
+            videoHeight = request.videoHeight,
         )
         MergeJobStore.upsert(initial, runCatching { applicationContext }.getOrNull())
         startForegroundIfNeeded(initial)

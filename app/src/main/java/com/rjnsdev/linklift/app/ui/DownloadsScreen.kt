@@ -99,11 +99,11 @@ import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextMuted
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftTextSecondary
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftYouTubeRed
 import com.rjnsdev.linklift.app.ui.theme.LinkLiftYouTubeRedBright
+import com.rjnsdev.linklift.app.util.needsYouTubeSignIn
 import com.rjnsdev.linklift.app.util.copyTextToClipboard
 import com.rjnsdev.linklift.app.util.downloadStateLabel
 import com.rjnsdev.linklift.app.util.formatBytes
 import com.rjnsdev.linklift.app.util.isDownloadedMediaAvailable
-import com.rjnsdev.linklift.engine.util.isYouTubeUrl
 import com.rjnsdev.linklift.app.util.openDownloadedFile
 import com.rjnsdev.linklift.app.util.resolvableDownloadedUri
 import com.rjnsdev.linklift.app.util.shareDownloadedFile
@@ -132,6 +132,7 @@ internal fun DownloadsScreen(
     onRetryAllFailed: () -> Unit = {},
     onRetrySelected: (Set<DownloadId>) -> Unit = {},
     onPromptYouTubeAuth: (DownloadEntry) -> Unit = {},
+    hasYouTubeCookies: Boolean = false,
     retryingDownloadIds: Set<DownloadId> = emptySet(),
     batchProgress: BatchProgress? = null,
     onCancelBatch: () -> Unit = {},
@@ -611,6 +612,7 @@ internal fun DownloadsScreen(
                 onCancelDownload = onCancelDownload,
                 onRetryDownload = onRetryDownload,
                 onPromptYouTubeAuth = onPromptYouTubeAuth,
+                hasYouTubeCookies = hasYouTubeCookies,
                 onSelectionChanged = { id, checked ->
                     selectedIds = if (checked) selectedIds + id else selectedIds - id
                 },
@@ -638,6 +640,7 @@ internal fun DownloadsScreen(
                     onCancelDownload = onCancelDownload,
                     onRetryDownload = onRetryDownload,
                     onPromptYouTubeAuth = onPromptYouTubeAuth,
+                    hasYouTubeCookies = hasYouTubeCookies,
                     onSelectionChanged = { id, checked ->
                         selectedIds = if (checked) selectedIds + id else selectedIds - id
                     },
@@ -656,6 +659,7 @@ internal fun DownloadsScreen(
                 onCancelDownload = onCancelDownload,
                 onRetryDownload = onRetryDownload,
                 onPromptYouTubeAuth = onPromptYouTubeAuth,
+                hasYouTubeCookies = hasYouTubeCookies,
                 onSelectionChanged = { id, checked ->
                     selectedIds = if (checked) selectedIds + id else selectedIds - id
                 },
@@ -676,6 +680,7 @@ private fun LazyListScope.downloadDetailItems(
     onCancelDownload: (DownloadId) -> Unit,
     onRetryDownload: (DownloadEntry) -> Unit,
     onPromptYouTubeAuth: (DownloadEntry) -> Unit,
+    hasYouTubeCookies: Boolean,
     onSelectionChanged: (DownloadId, Boolean) -> Unit,
 ) {
     items(
@@ -691,6 +696,7 @@ private fun LazyListScope.downloadDetailItems(
             onCancel = { onCancelDownload(item.id) },
             onRetry = { onRetryDownload(item) },
             onPromptYouTubeAuth = { onPromptYouTubeAuth(item) },
+            hasYouTubeCookies = hasYouTubeCookies,
             isRetrying = item.id in retryingDownloadIds,
             selectionMode = selectionMode,
             selected = item.id in selectedIds,
@@ -709,6 +715,7 @@ private fun DownloadDetailCard(
     onCancel: () -> Unit,
     onRetry: () -> Unit = {},
     onPromptYouTubeAuth: () -> Unit = {},
+    hasYouTubeCookies: Boolean = false,
     isRetrying: Boolean = false,
     selectionMode: Boolean = false,
     selected: Boolean = false,
@@ -752,11 +759,7 @@ private fun DownloadDetailCard(
             }
 
             if (download.state == DownloadState.Failed) {
-                val isYouTubeOrAuth = download.sourceUrl?.let { isYouTubeUrl(it) } == true ||
-                    download.description.contains("YouTube", ignoreCase = true) ||
-                    download.description.contains("403") ||
-                    download.description.contains("auth", ignoreCase = true)
-                if (isYouTubeOrAuth) {
+                if (needsYouTubeSignIn(download, hasYouTubeCookies)) {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()

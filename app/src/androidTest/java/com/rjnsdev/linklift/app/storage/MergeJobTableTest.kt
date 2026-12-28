@@ -52,6 +52,8 @@ class MergeJobTableTest {
             updatedAt = 1234L,
             mimeType = "video/mp4",
             subfolder = subfolder,
+            formatId = "313",
+            videoHeight = 1350,
         )
 
     @Test
@@ -78,5 +80,35 @@ class MergeJobTableTest {
         assertEquals(100, all.size)
         assertNull(all["j1"])
         assertTrue("j1200" in all)
+    }
+
+    @Test
+    fun upgradeFromVersion2KeepsJobsAndAddsFormatColumns() {
+        val name = "linklift_merge_jobs_upgrade_test.db"
+        context.deleteDatabase(name)
+        context.openOrCreateDatabase(name, 0, null).use { db ->
+            db.execSQL(
+                "CREATE TABLE merge_jobs (id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL, " +
+                    "source_url TEXT NOT NULL, output_file_name TEXT NOT NULL, state TEXT NOT NULL, " +
+                    "video_bytes INTEGER NOT NULL, video_total INTEGER NOT NULL, audio_bytes INTEGER NOT NULL, " +
+                    "audio_total INTEGER NOT NULL, result_uri TEXT, error_message TEXT, updated_at INTEGER NOT NULL, " +
+                    "mime_type TEXT NOT NULL, subfolder TEXT)"
+            )
+            db.execSQL("INSERT INTO merge_jobs VALUES ('old','T','720p','u','o.mp4','Failed',1,2,3,4,NULL,'boom',5,'video/mp4',NULL)")
+            db.version = 2
+        }
+        val upgraded = LinkLiftDatabase.forTest(context, name)
+        try {
+            val upgradedTable = MergeJobTable(upgraded)
+            val old = upgradedTable.loadAll().getValue("old")
+            assertEquals(MergeJobState.Failed, old.state)
+            assertNull(old.formatId)
+            assertNull(old.videoHeight)
+            upgradedTable.upsert(listOf(job("new")))
+            assertEquals(1350, upgradedTable.loadAll().getValue("new").videoHeight)
+        } finally {
+            upgraded.close()
+            context.deleteDatabase(name)
+        }
     }
 }

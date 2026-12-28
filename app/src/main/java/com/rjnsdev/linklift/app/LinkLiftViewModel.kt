@@ -56,6 +56,7 @@ import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.atomic.AtomicLong
 import com.rjnsdev.linklift.engine.util.buildSafeFileName
 import com.rjnsdev.linklift.engine.util.chooseFormatForPreset
+import com.rjnsdev.linklift.engine.util.chooseFormatForRetry
 import com.rjnsdev.linklift.engine.util.PlannedOutput
 import com.rjnsdev.linklift.engine.util.mergeOutputFileName
 import com.rjnsdev.linklift.engine.util.planMergeOutput
@@ -837,6 +838,8 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
             downloadDescriptions = uiState.value.settings.downloadDescriptions,
             mp3BitrateKbps = effectiveAudioQuality.mp3BitrateKbps,
             extractAudioOnly = extractAudioOnly,
+            formatId = format.formatId,
+            videoHeight = format.height,
         )
 
         if (!hasPlayableMediaUrls(format)) {
@@ -1889,7 +1892,16 @@ class LinkLiftViewModel(application: Application) : AndroidViewModel(application
                     )
                 }
             } else {
-                chooseFormatForPreset(
+                // Keep the quality picked for the original download (#119); the settings preset is
+                // only for jobs that didn't record one.
+                val previousJob = (download.id as? DownloadId.Merge)?.let { MergeJobStore.snapshot()[it.jobId] }
+                chooseFormatForRetry(
+                    formats = primary.formats,
+                    previousFormatId = previousJob?.formatId,
+                    previousHeight = previousJob?.videoHeight,
+                    videoPref = videoPref,
+                    audioPref = audioPref,
+                ) ?: chooseFormatForPreset(
                     formats = primary.formats,
                     preset = preset,
                     videoPref = videoPref,

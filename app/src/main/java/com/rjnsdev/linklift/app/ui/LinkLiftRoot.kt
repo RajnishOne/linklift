@@ -257,6 +257,7 @@ internal fun LinkLiftRoot(
                                     retryDownload = download,
                                 )
                             },
+                            hasYouTubeCookies = uiState.settings.hasYouTubeCookies,
                             retryingDownloadIds = uiState.retryingDownloadIds,
                             batchProgress = uiState.batchProgress,
                             onCancelBatch = viewModel::cancelBatchProcessing,

@@ -11,6 +11,7 @@ import android.database.sqlite.SQLiteOpenHelper
  * Version history:
  * - 1: `downloads` (DownloadManager ids -> source URL / subfolder).
  * - 2: `merge_jobs` (merge-job history, previously one JSON string in DataStore, #56).
+ * - 3: `merge_jobs` gains `format_id` / `video_height`, so a retry keeps the chosen quality (#119).
  */
 internal class LinkLiftDatabase private constructor(context: Context, name: String) : SQLiteOpenHelper(
     context,
@@ -24,7 +25,12 @@ internal class LinkLiftDatabase private constructor(context: Context, name: Stri
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < 2) createMergeJobsTable(db)
+        if (oldVersion < 2) {
+            createMergeJobsTable(db) // already has the version 3 columns
+        } else if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE ${MergeJobTable.TABLE} ADD COLUMN ${MergeJobTable.FORMAT_ID} TEXT")
+            db.execSQL("ALTER TABLE ${MergeJobTable.TABLE} ADD COLUMN ${MergeJobTable.VIDEO_HEIGHT} INTEGER")
+        }
     }
 
     private fun createDownloadsTable(db: SQLiteDatabase) {
@@ -61,7 +67,9 @@ internal class LinkLiftDatabase private constructor(context: Context, name: Stri
                 ${MergeJobTable.ERROR_MESSAGE} TEXT,
                 ${MergeJobTable.UPDATED_AT} INTEGER NOT NULL,
                 ${MergeJobTable.MIME_TYPE} TEXT NOT NULL,
-                ${MergeJobTable.SUBFOLDER} TEXT
+                ${MergeJobTable.SUBFOLDER} TEXT,
+                ${MergeJobTable.FORMAT_ID} TEXT,
+                ${MergeJobTable.VIDEO_HEIGHT} INTEGER
             )
             """.trimIndent()
         )
@@ -69,7 +77,7 @@ internal class LinkLiftDatabase private constructor(context: Context, name: Stri
 
     companion object {
         const val DATABASE_NAME = "linklift_downloads.db"
-        const val DATABASE_VERSION = 2
+        const val DATABASE_VERSION = 3
 
         const val TABLE_DOWNLOADS = "downloads"
         const val COLUMN_ID = "id"
