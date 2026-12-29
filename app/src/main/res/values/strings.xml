@@ -109,6 +109,10 @@
     <string name="preview_limited_title">Only a basic quality is available right now</string>
     <string name="preview_limited_desc">YouTube didn\'t share the higher qualities for this video. This is often temporary. Try again, or switch to another network.</string>
     <string name="preview_limited_retry">Try again</string>
+    <string name="player_unsupported_format">This phone can\'t play this quality. Download the video again in a lower quality, or open this file on another device.</string>
+    <string name="preview_unplayable_label">May not play on this phone</string>
+    <string name="preview_unplayable_title">This quality may not play on this phone</string>
+    <string name="preview_unplayable_desc">Your phone doesn\'t list support for this video format at this size, so the saved file may not open here. Choose a quality without this note, or download it to watch on another device.</string>
     <string name="preview_choose_stream">Choose a resolution or audio stream.</string>
     <string name="preview_video">Video</string>
     <string name="preview_audio">Audio</string>

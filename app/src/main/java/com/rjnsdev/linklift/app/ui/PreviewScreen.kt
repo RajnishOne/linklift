@@ -309,6 +309,10 @@ internal fun PreviewScreen(
             )
         }
 
+        if (selectedFormat?.isPlayableOnDevice == false) {
+            item { UnplayableFormatCard() }
+        }
+
         item {
             Button(
                 onClick = onDownload,
@@ -385,6 +389,25 @@ internal fun LimitedFormatsCard(onRetry: () -> Unit) {
             OutlinedButton(onClick = onRetry) {
                 Text(stringResource(R.string.preview_limited_retry))
             }
+        }
+    }
+}
+
+/** Shown when the phone has no decoder for the selected quality: the saved file may not open (#119). */
+@Composable
+internal fun UnplayableFormatCard() {
+    NeonCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = stringResource(R.string.preview_unplayable_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+            )
+            Text(
+                text = stringResource(R.string.preview_unplayable_desc),
+                style = MaterialTheme.typography.bodyMedium,
+                color = LinkLiftTextSecondary,
+            )
         }
     }
 }
@@ -636,6 +659,13 @@ internal fun FormatRow(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = LinkLiftTextSecondary,
+                    )
+                }
+                if (!format.isPlayableOnDevice) {
+                    Text(
+                        text = stringResource(R.string.preview_unplayable_label),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White,
                     )
                 }
                 if (format.requiresMerge) {
