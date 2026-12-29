@@ -82,6 +82,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -206,6 +207,8 @@ fun LinkLiftVideoPlayer(
 
     var didFallbackToVideoOnly by remember(mediaUri, audioUri) { mutableStateOf(false) }
 
+    val unsupportedFormatMessage = stringResource(R.string.player_unsupported_format)
+
     // Attach player listener for track changes and error logging
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
@@ -235,7 +238,16 @@ fun LinkLiftVideoPlayer(
                     exoPlayer.play()
                     return
                 }
-                playerError = if (isLocalMedia) {
+                // The file is fine, but this phone has no decoder for it (#119).
+                val isUnsupportedFormat = when (error.errorCode) {
+                    androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                    androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+                    androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> true
+                    else -> false
+                }
+                playerError = if (isLocalMedia && isUnsupportedFormat) {
+                    unsupportedFormatMessage
+                } else if (isLocalMedia) {
                     "Unable to play this local media file."
                 } else {
                     "Live stream preview is unavailable for this format (HTTP 403 / restricted stream). You can still download the video directly below."
