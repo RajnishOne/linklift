@@ -1,0 +1,3 @@
+- Fixed downloads that finished but could not be opened: LinkLift no longer picks a quality your phone can't play
+- Qualities that may not play on your phone are now marked in the list, with a note before you download
+- Clearer message when a saved video is in a format your phone can't play
