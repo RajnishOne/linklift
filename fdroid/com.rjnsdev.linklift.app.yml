@@ -222,8 +222,16 @@ Builds:
     gradle:
       - yes
 
+  - versionName: '2.36'
+    versionCode: 46
+    commit: v2.36
+    subdir: app
+    submodules: true
+    gradle:
+      - yes
+
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: '2.35'
-CurrentVersionCode: 45
+CurrentVersion: '2.36'
+CurrentVersionCode: 46
 
