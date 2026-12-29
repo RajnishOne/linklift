@@ -1,6 +1,6 @@
 ---
 name: close-issue-with-thanks
-description: Use when a LinkLift GitHub issue has been fixed and is ready to close. Posts a closing comment (what was fixed, where it ships, plus a polite support/donation note with GitHub Sponsors, Ko-fi and Patreon links) and then closes the issue.
+description: Use when a LinkLift GitHub issue has been fixed and is ready to close. Posts a closing comment (what was fixed, where it ships, plus a polite support/donation note with GitHub Sponsors, Ko-fi, Buy Me a Coffee and Patreon links) and then closes the issue.
 ---
 
 # Close issue with thanks
@@ -39,6 +39,7 @@ LinkLift is free and open source, built and maintained in my spare time. Fixes l
 
 - GitHub Sponsors: https://github.com/sponsors/RajnishOne
 - Ko-fi: https://ko-fi.com/rajnishone
+- Buy Me a Coffee: https://buymeacoffee.com/rajnishone
 - Patreon: https://www.patreon.com/c/bluematterdev
 
 No pressure at all. Thank you for using LinkLift and for helping make it better.
