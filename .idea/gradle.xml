@@ -4,6 +4,22 @@
   <component name="GradleSettings">
     <option name="linkedExternalProjectsSettings">
       <GradleProjectSettings>
+        <compositeConfiguration>
+          <compositeBuild compositeDefinitionSource="SCRIPT">
+            <builds>
+              <build path="$PROJECT_DIR$/engine" name="linklift-engine">
+                <projects>
+                  <project path="$PROJECT_DIR$/engine" />
+                  <project path="$PROJECT_DIR$/engine/engine-core" />
+                  <project path="$PROJECT_DIR$/engine/engine-download" />
+                  <project path="$PROJECT_DIR$/engine/engine-instagram" />
+                  <project path="$PROJECT_DIR$/engine/engine-mp3" />
+                  <project path="$PROJECT_DIR$/engine/engine-python" />
+                </projects>
+              </build>
+            </builds>
+          </compositeBuild>
+        </compositeConfiguration>
         <option name="testRunner" value="CHOOSE_PER_TEST" />
         <option name="externalProjectPath" value="$PROJECT_DIR$" />
         <option name="gradleJvm" value="#GRADLE_LOCAL_JAVA_HOME" />
@@ -11,6 +27,12 @@
           <set>
             <option value="$PROJECT_DIR$" />
             <option value="$PROJECT_DIR$/app" />
+            <option value="$PROJECT_DIR$/engine" />
+            <option value="$PROJECT_DIR$/engine/engine-core" />
+            <option value="$PROJECT_DIR$/engine/engine-download" />
+            <option value="$PROJECT_DIR$/engine/engine-instagram" />
+            <option value="$PROJECT_DIR$/engine/engine-mp3" />
+            <option value="$PROJECT_DIR$/engine/engine-python" />
           </set>
         </option>
       </GradleProjectSettings>
